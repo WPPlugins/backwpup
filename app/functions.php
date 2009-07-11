@@ -1,7 +1,44 @@
 <?PHP
 
 class BackWPupFunctions {
- 	
+
+
+	function list_files( $folder = '', $levels = 100 ) { //Same as WP function but needet for cron
+		if( empty($folder) )
+			return false;
+		if( ! $levels )
+			return false;
+		$files = array();
+		if ( $dir = @opendir( $folder ) ) {
+			while (($file = readdir( $dir ) ) !== false ) {
+				if ( in_array($file, array('.', '..','.svn') ) )
+					continue;
+				if ( is_dir( $folder . '/' . $file ) ) {
+					$files2 = list_files( $folder . '/' . $file, $levels - 1);
+					if( $files2 )
+						$files = array_merge($files, $files2 );
+					else
+						$files[] = $folder . '/' . $file . '/';
+				} else {
+					$files[] = $folder . '/' . $file;
+				}
+			}
+		}
+		@closedir( $dir );
+		return $files;
+	}
+
+ 	function get_temp_dir() { //Same as WP function but needet for cron
+		if ( defined('WP_TEMP_DIR') )
+			return trailingslashit(WP_TEMP_DIR);
+		$temp = WP_CONTENT_DIR . '/';
+		if ( is_dir($temp) && is_writable($temp) )
+			return $temp;
+		if  ( function_exists('sys_get_temp_dir') )
+			return trailingslashit(sys_get_temp_dir());
+		return '/tmp/';
+	}
+	
 	//Thems Option menu entry
 	function menu_entry() {
 		$hook = add_management_page(__('BackWPup','backwpup'), __('BackWPup','backwpup'), 'install_plugins', 'BackWPup',array('BackWPupFunctions', 'options')) ;
@@ -50,10 +87,9 @@ class BackWPupFunctions {
 			require_once(WP_PLUGIN_DIR.'/'.BACKWPUP_PLUGIN_DIR.'/app/options-runnow.php');
 			break;
 		case 'view_log':
-		    $log= (int) $_GET['log'];
+		    $logtime= (int) $_GET['logtime'];
 			check_admin_referer('view-log');
 			$logs=get_option('backwpup_log');
-			$logfile=$logs[$log]['logfile'];
 			require_once(WP_PLUGIN_DIR.'/'.BACKWPUP_PLUGIN_DIR.'/app/options-view_log.php');
 			break;
 		default:
@@ -142,11 +178,6 @@ class BackWPupFunctions {
 				}
 			}
 		}
-		//set Tmp dir
-		$cfg=get_option('backwpup');
-		if (empty($cfg['tempdir']))
-			$cfg['tempdir']=str_replace('\\','/',WP_CONTENT_DIR).'/backwpup';
-		update_option('backwpup',$cfg);
 	}
 	
 	//on Plugin deaktivate
@@ -207,17 +238,14 @@ class BackWPupFunctions {
 		case 'DB+FILE':
 			require_once('dojob/db.php');
 			require_once('dojob/file.php');
-			require_once('dojob/destination-dir.php');
 			//require_once('dojob/destination-ftp.php');
 			break;
 		case 'DB':
 			require_once('dojob/db.php');
-			require_once('dojob/destination-dir.php');
 			//require_once('dojob/destination-ftp.php');
 			break;
 		case 'FILE':
 			require_once('dojob/file.php');
-			require_once('dojob/destination-dir.php');
 			//require_once('dojob/destination-ftp.php');
 			break;
 		case 'OPTIMIZE':
@@ -228,17 +256,20 @@ class BackWPupFunctions {
 		require_once('dojob/after.php');
 		
 		if ($returnlogfile)
-			return $logfile;
+			return $logtime;
 		else 
 			return;
 	}
 	
 	//Make Log File for Jobs.
-	function joblog($logfile,$entry) {
-		if($file = fopen($logfile, 'a')) {
-			fwrite($file, date('Y-m-d H:i.s').": ".$entry."\n");
-			fclose($file);
-		} 
+	function joblog($logtime,$entry) {
+		$logs=get_option('backwpup_log');
+		if (substr($entry,0,strlen(__('ERROR:','backwpup')))==__('ERROR:','backwpup'))
+			$logs[$logtime]['error']=$logs[$logtime]['error']+1;
+		if (substr($entry,0,strlen(__('WARNING:','backwpup')))==__('WARNING:','backwpup'))
+			$logs[$logtime]['warning']=$logs[$logtime]['warning']+1;
+		$logs[$logtime]['log'].=$entry."\n";
+		update_option('backwpup_log',$logs);
 	}
 	
 	//file size
@@ -248,8 +279,8 @@ class BackWPupFunctions {
 		$pow = floor(($bytes ? log($bytes) : 0) / log(1024));
 		$pow = min($pow, count($units) - 1);
 		$bytes /= pow(1024, $pow);
-    return round($bytes, $precision) . ' ' . $units[$pow];
-} 
+		return round($bytes, $precision) . ' ' . $units[$pow];
+	} 
 	
 	// add all action and so on only if plugin loaded.
 	function init() {

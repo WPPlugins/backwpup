@@ -11,11 +11,11 @@ if (empty($jobs[$jobid]['type']))
 	$jobs[$jobid]['type']='DB+FILE';
 
 
-if ($jobs[$jobid]['type']=='OPTIMIZE') {
+if ($jobs[$jobid]['type']=='OPTIMIZE' or $jobs[$jobid]['type']=='CHECK') {
 	echo '<input type="hidden" name="backupdir" value="'.$jobs[$jobid]['backupdir'].'" />';
 	echo '<input type="hidden" name="maxbackups" value="'.$jobs[$jobid]['maxbackups'].'" />';
 }
-if ($jobs[$jobid]['type']=='DB' or $jobs[$jobid]['type']=='OPTIMIZE') {
+if ($jobs[$jobid]['type']=='DB' or $jobs[$jobid]['type']=='OPTIMIZE' or $jobs[$jobid]['type']=='CHECK') {
 	echo '<input type="hidden" name="fileexclude" value="'.$jobs[$jobid]['fileexclude'].'" />';
 }
 if ($jobs[$jobid]['type']=='FILE') {
@@ -33,11 +33,12 @@ if ($jobs[$jobid]['type']=='FILE') {
 <tr valign="top"> 
 <th scope="row"><label for="job_type"><?PHP _e('Job Type','backwpup'); ?></label></th> 
 <td> 
-<select name="type" id="job_type"> 
-	<option value="DB+FILE"<?PHP selected('DB+FILE',$jobs[$jobid]['type']);?>><?PHP _e('Database &amp; File Backup','backwpup'); ?></option> 
-	<option value="DB"<?PHP selected('DB',$jobs[$jobid]['type']);?>><?PHP _e('Database Backup','backwpup'); ?></option> 
-	<option value="FILE"<?PHP selected('FILE',$jobs[$jobid]['type']);?>><?PHP _e('File Backup','backwpup'); ?></option> 
-	<option value="OPTIMIZE"<?PHP selected('OPTIMIZE',$jobs[$jobid]['type']);?>><?PHP _e('Optimize Database Tabels','backwpup'); ?></option>
+<select name="type" id="job_type">
+	<?php
+	foreach (BackWPupFunctions::backup_types() as $type) {
+		echo '<option value="'.$type.'"'.selected($type,$jobs[$jobid]['type'],false).'>'.BackWPupFunctions::backup_types($type).'</option>';
+	}
+	?>
 </select>
 <input type="submit" name="change" class="button" value="<?php _e('Change', 'backwpup'); ?>" /> 
 </td> 
@@ -48,7 +49,7 @@ if ($jobs[$jobid]['type']=='FILE') {
 <td><input name="name" type="text" id="jobname" value="<?PHP echo $jobs[$jobid]['name'];?>" class="regular-text" /></td> 
 </tr> 
 
-<?PHP if ($jobs[$jobid]['type']=='DB' or $jobs[$jobid]['type']=='DB+FILE' or $jobs[$jobid]['type']=='OPTIMIZE') {?>
+<?PHP if ($jobs[$jobid]['type']=='DB' or $jobs[$jobid]['type']=='DB+FILE' or $jobs[$jobid]['type']=='OPTIMIZE' or $jobs[$jobid]['type']=='CHECK') {?>
 <tr valign="top"> 
 <th scope="row"><label for="dbexclude"><?PHP _e('Exclude Databas Tabels:','backwpup'); ?></label></th><td> 
 <?php
@@ -60,7 +61,8 @@ if (!isset($jobs[$jobid]['dbexclude'])) { //def.
 	}
 }
 foreach ($tables as $table) {
-	echo ' <input class="checkbox" type="checkbox"'.checked(in_array($table,(array)$jobs[$jobid]['dbexclude']),true,false).' name="dbexclude[]" value="'.$table.'"/>'.$table;
+	if ($wpdb->backwpup_logs<>$table)
+		echo ' <input class="checkbox" type="checkbox"'.checked(in_array($table,(array)$jobs[$jobid]['dbexclude']),true,false).' name="dbexclude[]" value="'.$table.'"/>'.$table;
 }
 
 ?>
@@ -140,7 +142,7 @@ echo '</select>';
 ?>
 <br />
 <span class="description"><?php _e('Activate:', 'backwpup'); ?></span>
-<input class="checkbox" type="checkbox" <?php checked($jobs[$jobid]['activated'],true); ?> name="activated" />
+<input class="checkbox" value="1" type="checkbox" <?php checked($jobs[$jobid]['activated'],true); ?> name="activated" />
 </td> 
 </tr> 
 
@@ -164,6 +166,27 @@ _e('Oldest files will deletet first.','backwpup');
 ?></span>
 </td> 
 </tr>
+
+
+<tr valign="top">
+<th scope="row"><label for="mailaddress"><?PHP _e('Place Backup to FTP Server:','backwpup'); ?></label></th> 
+<td>
+<span class="description"><?PHP _e('Ftp Hostname:','backwpup'); ?></span><input name="ftphost" type="text" value="<?PHP echo $jobs[$jobid]['ftphost'];?>" class="regular-text" /><br />
+<span class="description"><?PHP _e('Ftp Username:','backwpup'); ?></span><input name="ftpuser" type="text" value="<?PHP echo $jobs[$jobid]['ftpuser'];?>" class="user" size="10" /><br />
+<span class="description"><?PHP _e('Ftp Password:','backwpup'); ?></span><input name="ftppass" type="password" value="<?PHP echo $jobs[$jobid]['ftppass'];?>" class="password" size="10" /><br />
+<span class="description"><?PHP _e('Ftp directory:','backwpup'); ?></span><input name="ftpdir" type="text" value="<?PHP echo $jobs[$jobid]['ftpdir'];?>" class="regular-text" /><br />
+<span class="description"><?PHP _e('Max Backup fieles on ftp:','backwpup'); ?></span>
+<?PHP 
+echo '<select name="ftpmaxbackups">';
+echo '<option value="0"'.selected(0,$jobs[$jobid]['ftpmaxbackups'],false).'>'.__('Off','backwpup').'</option>';
+for ($i=1;$i<=50;$i++) {
+	echo '<option value="'.$i.'"'.selected($i,$jobs[$jobid]['ftpmaxbackups'],false).'>'.$i.'</option>';
+}
+echo '</select>';
+?><br />
+</td> 
+</tr>
+
 <?PHP } ?>
 
  

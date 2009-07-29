@@ -76,10 +76,20 @@ if (!empty($cfg['mailsendmail']))
 	$cfg['mailsendmail']='/usr/sbin/sendmail';
 ?><br />
 <?PHP _e('SMTP Username:','backwpup'); ?><input name="mailuser" type="text" value="<?PHP echo $cfg['mailuser'];?>" class="user" /><br />
-<?PHP _e('SMTP Password:','backwpup'); ?><input name="mailpass" type="password" value="<?PHP echo $cfg['mailpass'];?>" class="password" /><br />
+<?PHP _e('SMTP Password:','backwpup'); ?><input name="mailpass" type="password" value="<?PHP echo base64_decode($cfg['mailpass']);?>" class="password" /><br />
 </td> 
 </tr>
 
+<tr valign="top"> 
+<th scope="row"><label for="jobname"><?PHP _e('Disable WP-Cron:','backwpup'); ?></label></th> 
+<td>
+<input class="checkbox" type="checkbox"<?php checked($cfg['disablewpcron'],true,true);?> name="disablewpcron" value="1"/>
+ <?PHP _e('Use Cron job of Hoster and disable WP_Cron','backwpup'); ?><br />
+<?PHP _e('You must set up a cron job that calls:','backwpup'); ?><br />
+<i> php -q <?PHP echo ABSPATH.'wp-cron.php'; ?></i><br /> 
+<?PHP _e('or URL:','backwpup'); ?> <i><?PHP echo trailingslashit(get_option('siteurl')).'wp-cron.php'; ?></i><br /> 
+</td> 
+</tr> 
 
 </table>
  

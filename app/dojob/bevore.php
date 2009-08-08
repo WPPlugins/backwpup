@@ -1,10 +1,9 @@
-<?php
+<?PHP 
+// don't load directly 
+if ( !defined('ABSPATH') ) 
+	die('-1');
+
 global $logtime;
-ignore_user_abort(true);
-// flush any buffers and send the headers
-ob_start();
-while (@ob_end_flush());
-flush();
 
 define( 'PCLZIP_TEMPORARY_DIR', get_temp_dir().'backwpup/' );
 $cfg=get_option('backwpup');
@@ -39,7 +38,7 @@ if (!function_exists('memory_get_usage')) {
 	if (empty($cfg['memorylimit']))
 		$cfg['memorylimit']='128M';
 	ini_set('memory_limit', $cfg['memorylimit']);
-	backwpup_joblog($logtime,__('WARNING:','backwpup').' '.sprintf(__('Memory limit set to %1$s ,beause can not use PHP: memory_get_usage() function.','backwpup'),ini_get('memory_limit')));
+	backwpup_joblog($logtime,__('WARNING:','backwpup').' '.sprintf(__('Memory limit set to %1$s ,because can not use PHP: memory_get_usage() function.','backwpup'),ini_get('memory_limit')));
 }
 
 //Look for and Crate Temp dir and secure

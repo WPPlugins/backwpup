@@ -1,4 +1,7 @@
 <?PHP
+// don't load directly 
+if ( !defined('ABSPATH') ) 
+	die('-1');
 	
 	//Thems Option menu entry
 	function backwpup_menu_entry() {
@@ -14,7 +17,7 @@
 		$help .= ' | <a href="http://wordpress.org/extend/plugins/backwpup/faq/" target="_blank">' . __('FAQ') . '</a>';
 		$help .= ' | <a href="http://danielhuesken.de/portfolio/backwpup" target="_blank">' . __('Plugin Homepage', 'backwpup') . '</a>';
 		$help .= ' | <a href="http://wordpress.org/extend/plugins/backwpup" target="_blank">' . __('Plugin Home on WordPress.org', 'backwpup') . '</a>';
-		$help .= ' | <a href="https://www.paypal.com/cgi-bin/webscr?cmd=_donations&business=daniel%40huesken-net%2ede&item_name=Daniel%20Huesken%20Plugin%20Donation&item_number=BackWPup&no_shipping=0&no_note=1&tax=0&currency_code=EUR&lc=DE&bn=PP%2dDonationsBF&charset=UTF%2d8" target="_blank">' . __('Donate') . '</a>';
+		$help .= ' | <a href="https://www.paypal.com/cgi-bin/webscr?cmd=_donations&amp;business=daniel%40huesken-net%2ede&amp;item_name=Daniel%20Huesken%20Plugin%20Donation&amp;item_number=BackWPup&amp;no_shipping=0&amp;no_note=1&amp;tax=0&amp;currency_code=EUR&amp;lc=DE&amp;bn=PP%2dDonationsBF&amp;charset=UTF%2d8" target="_blank">' . __('Donate') . '</a>';
 		$help .= "</div>\n";	
 		$help .= '<div class="metabox-prefs">';
 		$help .= __('Version:', 'backwpup').' '.BACKWPUP_VERSION.' | ';
@@ -35,7 +38,7 @@
 			$jobs=get_option('backwpup_jobs');
 		    $jobid = (int) $_REQUEST['jobid'];
 			check_admin_referer('edit-job');
-			require_once(WP_PLUGIN_DIR.'/'.BACKWPUP_PLUGIN_DIR.'/app/options-edit.php');
+			require_once(WP_PLUGIN_DIR.'/'.BACKWPUP_PLUGIN_DIR.'/app/options-jobs.php');
 			break;
 		case 'logs':
 			require_once(WP_PLUGIN_DIR.'/'.BACKWPUP_PLUGIN_DIR.'/app/options-logs.php');
@@ -72,7 +75,7 @@
 			wp_die('No rights');
 		//Css for Admin Section
 		wp_enqueue_style('BackWpup',plugins_url('/'.BACKWPUP_PLUGIN_DIR.'/app/css/options.css'),'',BACKWPUP_VERSION,'screen');
-		//wp_enqueue_script('BackWpupOptions',plugins_url('/'.BACKWPUP_PLUGIN_DIR.'/app/js/options.js'),array('jquery','utils','jquery-ui-core'),BACKWPUP_VERSION,true);
+		//wp_enqueue_script('BackWpupOptions',plugins_url('/'.BACKWPUP_PLUGIN_DIR.'/app/js/otions.js'),'',BACKWPUP_VERSION,true);
 		//For save Options
 		require_once(WP_PLUGIN_DIR.'/'.BACKWPUP_PLUGIN_DIR.'/app/options-save.php');
 	}
@@ -233,14 +236,14 @@
 			
 		if (memory_get_usage()+$memneed>$memory) { // increase Memory
 			if (ini_get('safe_mode') or strtolower(ini_get('safe_mode'))=='on' or ini_get('safe_mode')=='1') {
-				backwpup_joblog($logtime,__('WARNING:','backwpup').' '.sprintf(__('PHP Safe Mode is on!!! Can not increse Memory Limit is %1$s','backwpup'),ini_get('memory_limit')));
+				backwpup_joblog($logtime,__('WARNING:','backwpup').' '.sprintf(__('PHP Safe Mode is on!!! Can not increase Memory Limit is %1$s','backwpup'),ini_get('memory_limit')));
 				return false;
 			}
 			$newmemory=round((memory_get_usage()+$memneed)/1024/1024)+1;
 			if ($oldmem=ini_set('memory_limit', $newmemory.'M')) 
-				backwpup_joblog($logtime,sprintf(__('Memory incresed from %1$s to %2$s','backwpup'),$oldmem,ini_get('memory_limit')));
+				backwpup_joblog($logtime,sprintf(__('Memory increased from %1$s to %2$s','backwpup'),$oldmem,ini_get('memory_limit')));
 			else 
-				backwpup_joblog($logtime,sprintf(__('ERROR:','backwpup').' '.__('Can not increse Memory Limit is %1$s','backwpup'),ini_get('memory_limit')));
+				backwpup_joblog($logtime,sprintf(__('ERROR:','backwpup').' '.__('Can not increase Memory Limit is %1$s','backwpup'),ini_get('memory_limit')));
 		} 
 		return true;
 	}
@@ -250,14 +253,20 @@
 	function backwpup_joblog($logtime,$entry) {
 		global $wpdb;
 		$errors=0;$warnings=0;
-		if (substr($entry,0,strlen(__('ERROR:','backwpup')))==__('ERROR:','backwpup'))
+		$style="";
+		if (substr($entry,0,strlen(__('ERROR:','backwpup')))==__('ERROR:','backwpup')) {
 			$errors=1;
-		if (substr($entry,0,strlen(__('WARNING:','backwpup')))==__('WARNING:','backwpup'))
+			$style=' style="background-color:red;"';
+		}
+		if (substr($entry,0,strlen(__('WARNING:','backwpup')))==__('WARNING:','backwpup')) {
 			$warnings=1;
+			$style=' style="background-color:yellow;"';
+		}
 		mysql_query("UPDATE ".$wpdb->backwpup_logs." SET error=error+".$errors.", warning=warning+".$warnings.", log=concat(log,'".mysql_real_escape_string(date('Y-m-d H:i:s').": ".$entry."\n")."') WHERE logtime=".$logtime);
 		if (!defined('DOING_CRON'))
-			echo date('Y-m-d H:i:s').": ".$entry."\n";
+			echo "<span style=\"background-color:c3c3c3;\">".date('Y-m-d H:i:s').":</span> <span".$style.">".$entry."</span><script type=\"text/javascript\">window.scrollByLines(3);</script><br />\n";
 		flush();
+		ob_flush();
 	}
 	
 	//file size
@@ -283,10 +292,10 @@
 			$typename=__('File Backup','backwpup');
 			break;
 		case 'OPTIMIZE':
-			$typename=__('Optimize Database Tabels','backwpup');
+			$typename=__('Optimize Database Tables','backwpup');
 			break;
 		case 'CHECK':
-			$typename=__('Check Database Tabels','backwpup');
+			$typename=__('Check Database Tables','backwpup');
 			break;
 		default:
 			$typename=array('DB+FILE','DB','FILE','OPTIMIZE','CHECK');

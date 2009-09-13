@@ -3,8 +3,8 @@ Contributors: danielhuesken
 Donate link: https://www.paypal.com/cgi-bin/webscr?cmd=_donations&business=daniel%40huesken-net%2ede&item_name=Daniel%20Huesken%20Plugin%20Donation&item_number=BackWPup&no_shipping=0&no_note=1&tax=0&currency_code=EUR&lc=DE&bn=PP%2dDonationsBF&charset=UTF%2d8
 Tags: backup, admin, file, Database, mysql, cron
 Requires at least: 2.8
-Tested up to: 2.8.3
-Stable tag: 0.6.5
+Tested up to: 2.8.4
+Stable tag: 0.7.0
 
 Backup and more of your WordPress Blog Database and Files
 
@@ -38,15 +38,19 @@ I can give no WARRANTY to any backups...
 
 in the root folder of the zip Archive. <i>DBName</i>.sql
 
-= Import with phpMyAdmin =
-
-You must import the Database Dump with Charaktercoding:latin1
 
 == Screenshots ==
 
 1. Job Page
 
 == Changelog ==
+= 0.7.0 =
+* set ftp Connection timeout to 10 sec
+* fix bug for DB tables exclude
+* DB Backup in mySQL Client encoding now
+* Fixed missing ; in DB Backup
+* Added tool DB Restore with automatic Blog Url/Path change
+
 = 0.6.5 =
 * Prevent direct file loading
 * job working in iframe

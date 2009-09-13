@@ -16,21 +16,21 @@ function backwpup_dump_table($table,$status,$file) {
     fwrite($file, "--\n\n");
     fwrite($file, "DROP TABLE IF EXISTS `" . $table .  "`;\n");            
 	fwrite($file, "/*!40101 SET @saved_cs_client     = @@character_set_client */;\n");
-	fwrite($file, "/*!40101 SET character_set_client = latin1 */;\n");
+	fwrite($file, "/*!40101 SET character_set_client = '".mysql_client_encoding()."' */;\n");
     //Dump the table structure
     $result=mysql_query("SHOW CREATE TABLE `".$table."`");
 	if ($sqlerr=mysql_error($wpdb->dbh)) {
-		backwpup_joblog($logtime,__('ERROR:','backwpup').' '.sprintf(__('BackWPup database error %1$s for query %2$s','backwpup'), $sqlerr, $sqlerr->last_query));
+		backwpup_joblog($logtime,__('ERROR:','backwpup').' '.sprintf(__('BackWPup database error %1$s for query %2$s','backwpup'), $sqlerr, "SHOW CREATE TABLE `".$table."`"));
 		return false;
 	}
 	$tablestruc=mysql_fetch_assoc($result);
-	fwrite($file, $tablestruc['Create Table']."\n");
+	fwrite($file, $tablestruc['Create Table'].";\n");
 	fwrite($file, "/*!40101 SET character_set_client = @saved_cs_client */;\n");
 	
     //take data of table
 	$result=mysql_query("SELECT * FROM `".$table."`");
 	if ($sqlerr=mysql_error($wpdb->dbh)) {
-		backwpup_joblog($logtime,__('ERROR:','backwpup').' '.sprintf(__('BackWPup database error %1$s for query %2$s','backwpup'), $sqlerr, $sqlerr->last_query));
+		backwpup_joblog($logtime,__('ERROR:','backwpup').' '.sprintf(__('BackWPup database error %1$s for query %2$s','backwpup'), $sqlerr, "SELECT * FROM `".$table."`"));
 		return false;
 	}
 	
@@ -72,12 +72,13 @@ if (is_array($jobs[$jobid]['dbexclude'])) {
 		if (in_array($tablevalue,$jobs[$jobid]['dbexclude']))
 			unset($tables[$tablekey]);
 	}
+	sort($tables);
 }
 
 if (sizeof($tables)>0) {
     $result=$wpdb->get_results("SHOW TABLE STATUS FROM `".DB_NAME."`;", ARRAY_A); //get table status
 	if ($sqlerr=mysql_error($wpdb->dbh)) 
-		backwpup_joblog($logtime,__('ERROR:','backwpup').' '.sprintf(__('BackWPup database error %1$s for query %2$s','backwpup'), $sqlerr, $sqlerr->last_query));
+		backwpup_joblog($logtime,__('ERROR:','backwpup').' '.sprintf(__('BackWPup database error %1$s for query %2$s','backwpup'), $sqlerr, "SHOW TABLE STATUS FROM `".DB_NAME."`;"));
 	foreach($result as $statusdata) {
 		$status[$statusdata['Name']]=$statusdata;
 	}
@@ -93,16 +94,17 @@ if (sizeof($tables)>0) {
 		else 
 			fwrite($file, "-- Blog URL: ".trailingslashit(get_option('siteurl'))."\n");
 		fwrite($file, "-- Blog ABSPATH: ".trailingslashit(ABSPATH)."\n");
+		fwrite($file, "-- Table Prefix: ".$wpdb->prefix."\n");
 		fwrite($file, "-- Database Name: ".DB_NAME."\n");
 		fwrite($file, "-- Dump on: ".date('Y-m-d H:i:s')."\n");
 		fwrite($file, "-- ---------------------------------------------------------\n\n");
 		//for better import with mysql client
 		fwrite($file, "/*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;\n");
-		fwrite($file, "/*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */\n");
+		fwrite($file, "/*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;\n");
 		fwrite($file, "/*!40101 SET @OLD_COLLATION_CONNECTION=@@COLLATION_CONNECTION */;\n");
-		fwrite($file, "/*!40101 SET NAMES latin1 */;\n");
+		fwrite($file, "/*!40101 SET NAMES '".mysql_client_encoding()."' */;\n");
 		fwrite($file, "/*!40103 SET @OLD_TIME_ZONE=@@TIME_ZONE */;\n");
-		//fwrite($file, "/*!40103 SET TIME_ZONE='+00:00' */;\n");
+		fwrite($file, "/*!40103 SET TIME_ZONE='".mysql_result(mysql_query("SELECT @@time_zone"),0)."' */;\n");
 		fwrite($file, "/*!40014 SET @OLD_UNIQUE_CHECKS=@@UNIQUE_CHECKS, UNIQUE_CHECKS=0 */;\n");
 		fwrite($file, "/*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;\n");
 		fwrite($file, "/*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;\n");
@@ -110,7 +112,7 @@ if (sizeof($tables)>0) {
 		//make table dumps
 		foreach($tables as $table) {
 			backwpup_joblog($logtime,__('Database table to Backup: ','backwpup').' '.$table);
-			backwpup_needfreememory(($status[$table]['Data_length']+$status[$table]['Index_length'])*1.3); //get mor memory if needed
+			backwpup_needfreememory(($status[$table]['Data_length']+$status[$table]['Index_length'])*1.3); //get more memory if needed
 			fwrite($file, backwpup_dump_table($table,$status[$table],$file));
 		}
 		//for better import with mysql client

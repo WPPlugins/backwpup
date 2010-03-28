@@ -31,24 +31,20 @@ case 'delete': //Delete Job
 	$_REQUEST['action']='';
 	break;
 case 'delete-logs': //Delete Log
-	if (is_Array($_POST['logs'])) {
+	$cfg=get_option('backwpup'); //Load Settings
+	if (is_Array($_POST['logfiles'])) {
 		check_admin_referer('actions-logs');
 		$num=0;
-		foreach ($_POST['logs'] as $timestamp) {
-			$backupfile=$wpdb->get_var("SELECT backupfile FROM ".$wpdb->backwpup_logs." WHERE logtime=".$timestamp);
-			if (is_file($backupfile)) 
-				unlink($backupfile);
-			$wpdb->query("DELETE FROM ".$wpdb->backwpup_logs." WHERE logtime=".$timestamp);
+		foreach ($_POST['logfiles'] as $logfile) {
+			if (is_file($cfg['dirlogs'].'/'.$logfile)) 
+				unlink($cfg['dirlogs'].'/'.$logfile);
 			$num++;
 		}
 		$backwpup_message=$num.' '.__('Logs deleted', 'backwpup');
 	} else {
-		$timestamp = (int) $_GET['log'];
-		check_admin_referer('delete-log_' . $timestamp);
-		$backupfile=$wpdb->get_var("SELECT backupfile FROM ".$wpdb->backwpup_logs." WHERE logtime=".$timestamp);
-		if (is_file($backupfile)) 
-			unlink($backupfile);
-		$wpdb->query("DELETE FROM ".$wpdb->backwpup_logs." WHERE logtime=".$timestamp);
+		check_admin_referer('delete-log_' . $_GET['logfile']);
+		if (is_file($cfg['dirlogs'].'/'.$_GET['logfile'])) 
+			unlink($cfg['dirlogs'].'/'.$_GET['logfile']);
 		$backwpup_message=__('Log deleted', 'backwpup');
 	}
 	$_REQUEST['action']='logs';
@@ -56,6 +52,8 @@ case 'delete-logs': //Delete Log
 case 'savecfg': //Save config form Setings page
 	check_admin_referer('backwpup-cfg');
 	$cfg=get_option('backwpup'); //Load Settings
+	$cfg['mailsndemail']=sanitize_email($_POST['mailsndemail']);
+	$cfg['mailsndname']=$_POST['mailsndname'];
 	$cfg['mailmethod']=$_POST['mailmethod'];
 	$cfg['mailsendmail']=str_replace('\\','/',stripslashes($_POST['mailsendmail']));
 	$cfg['mailsecure']=$_POST['mailsecure'];
@@ -63,9 +61,10 @@ case 'savecfg': //Save config form Setings page
 	$cfg['mailuser']=$_POST['mailuser'];
 	$cfg['mailpass']=base64_encode($_POST['mailpass']);
 	$cfg['memorylimit']=$_POST['memorylimit'];
-	$cfg['maxexecutiontime']=$_POST['maxexecutiontime'];
 	$cfg['disablewpcron']=$_POST['disablewpcron']==1 ? true : false;
 	$cfg['maxlogs']=abs((int)$_POST['maxlogs']);
+	$cfg['dirlogs']=untrailingslashit(str_replace('\\','/',stripslashes($_POST['dirlogs'])));
+	$cfg['dirtemp']=untrailingslashit(str_replace('\\','/',stripslashes($_POST['dirtemp'])));
 	if (update_option('backwpup',$cfg))
 		$backwpup_message=__('Settings saved', 'backwpup');
 	$_REQUEST['action']='settings';
@@ -87,20 +86,18 @@ case 'copy': //Copy Job
 	$_REQUEST['action']='';
 	break;
 case 'download': //Download Backup
-	$log = (int) $_GET['log'];
-	check_admin_referer('download-backup_'.$log);
-	$backupfile=$wpdb->get_var("SELECT backupfile FROM ".$wpdb->backwpup_logs." WHERE logtime=".$log);
-	if (is_file($backupfile)) {
+	check_admin_referer('download-backup_'.basename($_GET['file']));
+	if (is_file($_GET['file'])) {
 		header("Pragma: public");
 		header("Expires: 0");
 		header("Cache-Control: must-revalidate, post-check=0, pre-check=0"); 
 		header("Content-Type: application/force-download");
 		header("Content-Type: application/octet-stream");
 		header("Content-Type: application/download");
-		header("Content-Disposition: attachment; filename=".basename($backupfile).";");
+		header("Content-Disposition: attachment; filename=".basename($_GET['file']).";");
 		header("Content-Transfer-Encoding: binary");
-		header("Content-Length: ".filesize($backupfile));
-		@readfile($backupfile);
+		header("Content-Length: ".filesize($_GET['file']));
+		@readfile($_GET['file']);
 	} else {
 		header('HTTP/1.0 404 Not Found');
 		die(__('File does not exist.', 'backwpup'));
@@ -136,7 +133,7 @@ case 'saveeditjob': //Save Job settings
 	$jobs[$jobid]['scheduleintervaltype']=$_POST['scheduleintervaltype'];
 	$jobs[$jobid]['scheduleintervalteimes']=$_POST['scheduleintervalteimes'];
 	$jobs[$jobid]['scheduleinterval']=$_POST['scheduleintervaltype']*$_POST['scheduleintervalteimes'];
-	$jobs[$jobid]['mailaddress']=sanitize_email($_POST['mailaddress']);
+	$jobs[$jobid]['mailaddresslog']=sanitize_email($_POST['mailaddresslog']);
 	$jobs[$jobid]['mailerroronly']= $_POST['mailerroronly']==1 ? true : false;	
 	
 	if ($savetype=='DB' or $savetype=='DB+FILE' or $savetype=='OPTIMIZE' or $savetype=='CHECK') {
@@ -159,8 +156,17 @@ case 'saveeditjob': //Save Job settings
 		$jobs[$jobid]['ftphost']=$_POST['ftphost'];
 		$jobs[$jobid]['ftpuser']=$_POST['ftpuser'];
 		$jobs[$jobid]['ftppass']=base64_encode($_POST['ftppass']);
-		$jobs[$jobid]['ftpdir']=str_replace('\\','/',stripslashes($_POST['ftpdir']));
+		$jobs[$jobid]['ftpdir']=str_replace('\\','/',stripslashes(trim($_POST['ftpdir'])));
 		$jobs[$jobid]['ftpmaxbackups']=abs((int)$_POST['ftpmaxbackups']);
+		$jobs[$jobid]['awsAccessKey']=$_POST['awsAccessKey'];
+		$jobs[$jobid]['awsSecretKey']=$_POST['awsSecretKey'];
+		$jobs[$jobid]['awsSSL']= $_POST['awsSSL']==1 ? true : false;
+		$jobs[$jobid]['awsBucket']=$_POST['awsBucket'];
+		$jobs[$jobid]['awsdir']=str_replace('\\','/',stripslashes(trim($_POST['awsdir'])));
+		if (substr($jobs[$jobid]['awsdir'],0,1)=='/')
+			$jobs[$jobid]['awsdir']=substr($jobs[$jobid]['awsdir'],1);
+		$jobs[$jobid]['mailaddress']=sanitize_email($_POST['mailaddress']);
+		$jobs[$jobid]['awsmaxbackups']=abs((int)$_POST['awsmaxbackups']);
 	}
 	
 	if (update_option('backwpup_jobs',$jobs)) 

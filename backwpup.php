@@ -4,7 +4,7 @@ Plugin Name: BackWPup
 Plugin URI: http://danielhuesken.de/portfolio/backwpup/
 Description: Backup and more of your WordPress Blog Database and Files.
 Author: Daniel H&uuml;sken
-Version: 0.7.2
+Version: 0.8.0
 Author URI: http://danielhuesken.de
 Text Domain: backwpup
 Domain Path: /lang/
@@ -35,10 +35,7 @@ if ( !defined('ABSPATH') )
 //Set plugin dirname
 define('BACKWPUP_PLUGIN_DIR', dirname(plugin_basename(__FILE__)));
 //Set Plugin Version
-define('BACKWPUP_VERSION', '0.7.2');
-//BackWPup Log Table Name
-global $wpdb;
-$wpdb->backwpup_logs = $wpdb->prefix.'backwpup_logs';
+define('BACKWPUP_VERSION', '0.8.0');
 
 //load Text Domain
 load_plugin_textdomain('backwpup', false, BACKWPUP_PLUGIN_DIR.'/lang');	
@@ -52,8 +49,8 @@ register_deactivation_hook(__FILE__, 'backwpup_plugin_deactivate');
 register_uninstall_hook(__FILE__, 'backwpup_plugin_uninstall');
 
 //Version check
-if (version_compare($wp_version, '2.8', '<')) { // Let only Activate on WordPress Version 2.8 or heiger
-	add_action('admin_notices', create_function('', 'echo \'<div id="message" class="error fade"><p><strong>' . __('Sorry, BackWPup works only under WordPress 2.8 or higher','backwpup') . '</strong></p></div>\';'));
+if (version_compare($wp_version, '2.8', '<') and version_compare(phpversion(), '5.0.0', '<')) { // Let only Activate on WordPress Version 2.8 or heiger
+	add_action('admin_notices', create_function('', 'echo \'<div id="message" class="error fade"><p><strong>' . __('Sorry, BackWPup works only with WordPress 2.8 and PHP 5 or heigher!!!','backwpup') . '</strong></p></div>\';'));
 } else {
 	//Plugin init	
 	add_action('plugins_loaded', 'backwpup_init');

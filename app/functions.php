@@ -111,6 +111,7 @@ if ( !defined('ABSPATH') )
 		if (empty($cfg['mailsendmail'])) $cfg['mailsendmail']=substr(ini_get('sendmail_path'),0,strpos(ini_get('sendmail_path'),' -'));
 		if (empty($cfg['memorylimit'])) $cfg['memorylimit']='128M';
 		if (empty($cfg['maxlogs'])) $cfg['maxlogs']=0;
+		if (empty($cfg['pcl_log_level'])) $cfg['pcl_log_level']=1;
 		if (empty($cfg['dirlogs'])) $cfg['dirlogs']=str_replace('\\','/',stripslashes(get_temp_dir().'backwpup/logs'));
 		if (empty($cfg['dirtemp'])) $cfg['dirtemp']=str_replace('\\','/',stripslashes(get_temp_dir().'backwpup'));
 		update_option('backwpup',$cfg);
@@ -162,6 +163,7 @@ if ( !defined('ABSPATH') )
 
 	//DoJob
 	function backwpup_dojob($args) {
+		global $backwpup_logfile;
 		if (is_array($args)) { //cron gifes no complete array back!!!
 			extract($args, EXTR_SKIP );
 		} else {
@@ -255,7 +257,7 @@ if ( !defined('ABSPATH') )
 		echo '<strong>'.__('Logs:','backwpup').'</strong><br />';
 		//get log files
 		$logfiles=array();
-		if ( $dir = opendir( $cfg['dirlogs'] ) ) {
+		if ( $dir = @opendir( $cfg['dirlogs'] ) ) {
 			while (($file = readdir( $dir ) ) !== false ) {
 				if (is_file($cfg['dirlogs'].'/'.$file) and 'backwpup_log_' == substr($file,0,strlen('backwpup_log_')) and  '.html' == substr($file,-5))
 					$logfiles[]=$file;

@@ -6,6 +6,7 @@ if ( !defined('ABSPATH') )
 	
 //function for PHP error handling	
 function backwpup_joberrorhandler($errno, $errstr, $errfile, $errline) {
+	global $backwpup_logfile;
 	
 	switch ($errno) {
     case E_NOTICE:
@@ -15,19 +16,19 @@ function backwpup_joberrorhandler($errno, $errstr, $errfile, $errline) {
         break;
     case E_WARNING:
     case E_USER_WARNING:
-	case E_CORE_WARNING;
+	case E_CORE_WARNING:
 	case E_COMPILE_WARNING:
         $errorstype = __("[WARNING]");
-		$logheader=backwpup_read_logheader(BACKWPUP_LOGFILE); //read waring count from log header
+		$logheader=backwpup_read_logheader($backwpup_logfile); //read waring count from log header
 		$warnings=$logheader['warnings']+1;
 		$style=' style="background-color:yellow;"';
         break;
     case E_ERROR:
     case E_USER_ERROR:
-	case E_CORE_ERROR;
-	case E_COMPILE_ERROR;
+	case E_CORE_ERROR:
+	case E_COMPILE_ERROR:
         $errorstype = __("[ERROR]");
-		$logheader=backwpup_read_logheader(BACKWPUP_LOGFILE); //read error count from log header
+		$logheader=backwpup_read_logheader($backwpup_logfile); //read error count from log header
 		$errors=$logheader['errors']+1;
 		$style=' style="background-color:red;"';
         break;
@@ -57,7 +58,7 @@ function backwpup_joberrorhandler($errno, $errstr, $errfile, $errline) {
 	$title="[Line: ".$errline."|File: ".basename($errfile)."|Mem: ".backwpup_formatBytes(@memory_get_usage())."|Mem Max: ".backwpup_formatBytes(@memory_get_peak_usage())."|Mem Limit: ".ini_get('memory_limit')."]";
 		
 	//wirte log file
-	$fd=@fopen(BACKWPUP_LOGFILE,"a+");
+	$fd=@fopen($backwpup_logfile,"a+");
 	@fputs($fd,"<span style=\"background-color:c3c3c3;\" title=\"".$title."\">".date_i18n('Y-m-d H:i.s').":</span> <span".$style.">".$errorstype." ".$errstr."</span><br />\n");
 	@fclose($fd);
 		
@@ -66,7 +67,7 @@ function backwpup_joberrorhandler($errno, $errstr, $errfile, $errline) {
 	
 	//write new log header
 	if (isset($errors) or isset($warnings)) {
-		$fd=@fopen(BACKWPUP_LOGFILE,"r+");
+		$fd=@fopen($backwpup_logfile,"r+");
 		while (!feof($fd)) {
 			$line=@fgets($fd);
 			if (stripos($line,"<meta name=\"backwpup_errors\"") !== false and isset($errors)) {
@@ -94,8 +95,75 @@ function backwpup_joberrorhandler($errno, $errstr, $errfile, $errline) {
 	return true;
 }
 	
+//PCL Zip trace functions
+function PclTraceFctStart($p_file, $p_line, $p_name, $p_param="", $p_message="") {
+	return;
+}
+function TrFctStart($p_file, $p_line, $p_name, $p_param="", $p_message="") {
+	return;
+}
+function PclTraceFctEnd($p_file, $p_line, $p_level=1, $p_message="") {
+	return;
+}
+function TrFctEnd($p_file, $p_line, $p_level=1, $p_message="") {
+	return;
+}
+function PclTraceFctMessage($p_file, $p_line, $p_level, $p_message="") {
+	TrFctMessage($p_file, $p_line, $p_level, $p_message);
+}
+function TrFctMessage($p_file, $p_line, $p_level, $p_message="") {
+	global $backwpup_logfile;
+	global $backwpup_pcl_log_level;
+
+    if (($backwpup_pcl_log_level < $p_level))
+      return;
 	
+	switch ($p_level) {
+	case 1:
+        $errorstype = __("[PCLZIP ERROR]");
+		$logheader=backwpup_read_logheader($backwpup_logfile); //read error count from log header
+		$errors=$logheader['errors']+1;
+		$style=' style="background-color:red;"';
+        break;
+	default:
+        $errorstype = "[PCLZIP ".$p_level."]";
+		$style='';
+        break;
+    }
 	
+	$title="[Line: ".$p_line."|File: ".basename($p_file)."|Mem: ".backwpup_formatBytes(@memory_get_usage())."|Mem Max: ".backwpup_formatBytes(@memory_get_peak_usage())."|Mem Limit: ".ini_get('memory_limit')."]";
+		
+	//wirte log file
+	$fd=@fopen($backwpup_logfile,"a+");
+	@fputs($fd,"<span style=\"background-color:c3c3c3;\" title=\"".$title."\">".date_i18n('Y-m-d H:i.s').":</span> <span".$style.">".$errorstype." ".$p_message."</span><br />\n");
+	@fclose($fd);
+		
+	if (!defined('DOING_CRON'))
+		echo "<span style=\"background-color:c3c3c3;\" title=\"".$title."\">".date_i18n('Y-m-d H:i.s').":</span> <span".$style.">".$errorstype." ".$p_message."</span><script type=\"text/javascript\">window.scrollBy(0, 15);</script><br />\n";
+	
+	//write new log header
+	if (isset($errors) or isset($warnings)) {
+		$fd=@fopen($backwpup_logfile,"r+");
+		while (!feof($fd)) {
+			$line=@fgets($fd);
+			if (stripos($line,"<meta name=\"backwpup_errors\"") !== false and isset($errors)) {
+				@fseek($fd,$filepos);
+				@fputs($fd,"<meta name=\"backwpup_errors\" content=\"".$errors."\" />".backwpup_fillspases(4-strlen($errors))."\n");
+				break;
+			}
+			if (stripos($line,"<meta name=\"backwpup_warnings\"") !== false and isset($warnings)) {
+				@fseek($fd,$filepos);
+				@fputs($fd,"<meta name=\"backwpup_warnings\" content=\"".$warnings."\" />".backwpup_fillspases(4-strlen($warnings))."\n");
+				break;
+			}
+			$filepos=ftell($fd);
+		}
+		@fclose($fd);
+	}
+	
+	@flush();
+}
+
 	
 /**
 * BackWPup PHP class for WordPress
@@ -115,8 +183,14 @@ class backwpup_dojob {
 	private $job=array();
 	
 	public function __construct($jobid) {
+		global $backwpup_logfile;
+		global $backwpup_pcl_log_level;
+
 		$this->jobid=$jobid;			   //set job id
 		$this->cfg=get_option('backwpup'); //load config
+		$backwpup_pcl_log_level=$this->cfg['pcl_log_level']; 
+		if ($backwpup_pcl_log_level<1 or $backwpup_pcl_log_level>5) //set to 1 for false values
+			$backwpup_pcl_log_level=1;
 		$jobs=get_option('backwpup_jobs'); //load jobdata
 		$jobs[$this->jobid]['starttime']=time(); //set start time for job
 		$jobs[$this->jobid]['stoptime']='';	   //Set stop time for job
@@ -140,11 +214,11 @@ class backwpup_dojob {
 			$this->backupfile='backwpup_'.$this->jobid.'_'.date_i18n('Y-m-d_H-i-s').'.zip';
 		//set Log file name
 		$this->logfile='backwpup_log_'.date_i18n('Y-m-d_H-i-s').'.html'; 
-		define('BACKWPUP_LOGFILE',$this->logdir.'/'.$this->logfile);
+		$backwpup_logfile=$this->logdir.'/'.$this->logfile;
 		//Create log file
 		if (!$this->_check_folders($this->logdir))
 			return false;
-		$fd=@fopen(BACKWPUP_LOGFILE,"a+");
+		$fd=@fopen($backwpup_logfile,"a+");
 		@fputs($fd,"<html>\n<head>\n");
 		@fputs($fd,"<meta name=\"backwpup_version\" content=\"".BACKWPUP_VERSION."\" />\n");
 		@fputs($fd,"<meta name=\"backwpup_logtime\" content=\"".time()."\" />\n");
@@ -575,6 +649,9 @@ class backwpup_dojob {
 	public function zip_files() {
 		
 		define( 'PCLZIP_TEMPORARY_DIR', $this->tempdir );
+		if (!class_exists('PclZip')) require_once 'libs/pclzip-trace.lib.php';
+		
+		
 		
 		if (!is_array($this->filelist[0])) {
 			trigger_error(__('No files to Backup','backwpup'),E_USER_ERROR);
@@ -586,7 +663,6 @@ class backwpup_dojob {
 		if (is_array($this->filelist[0])) {
 			$this->need_free_memory(10485760); //10MB free memory for zip
 			trigger_error(__('Create Backup Zip file...','backwpup'),E_USER_NOTICE);
-			if (!class_exists('PclZip')) require_once(ABSPATH . 'wp-admin/includes/class-pclzip.php');
 			$zipbackupfile = new PclZip($this->backupdir.'/'.$this->backupfile);
 			if (0==$zipbackupfile -> create($this->filelist,PCLZIP_OPT_ADD_TEMP_FILE_ON)) {
 				trigger_error(__('Zip file create:','backwpup').' '.$zipbackupfile->errorInfo(true),E_USER_ERROR);
@@ -873,6 +949,8 @@ class backwpup_dojob {
 	}
 	
 	public function __destruct() {
+		global $backwpup_logfile;
+		
 		if (is_file($this->backupdir.'/'.$this->backupfile)) {
 			trigger_error(sprintf(__('Backup ZIP File size is %1s','backwpup'),backwpup_formatBytes(filesize($this->backupdir.'/'.$this->backupfile))),E_USER_NOTICE);
 		}
@@ -915,7 +993,7 @@ class backwpup_dojob {
 		trigger_error(sprintf(__('Job done in %1s sec.','backwpup'),$jobs[$this->jobid]['lastruntime']),E_USER_NOTICE);
 		
 		//write runtime header
-		$fd=@fopen(BACKWPUP_LOGFILE,"r+");
+		$fd=@fopen($backwpup_logfile,"r+");
 		while (!feof($fd)) {
 			$line=@fgets($fd);
 			if (stripos($line,"<meta name=\"backwpup_jobruntime\"") !== false) {
@@ -927,11 +1005,11 @@ class backwpup_dojob {
 		}
 		@fclose($fd);
 		//logfile end
-		$fd=fopen(BACKWPUP_LOGFILE,"a+");
+		$fd=fopen($backwpup_logfile,"a+");
 		fputs($fd,"</body>\n</html>\n");
 		fclose($fd);
 		restore_error_handler();
-		$logdata=backwpup_read_logheader(BACKWPUP_LOGFILE);
+		$logdata=backwpup_read_logheader($backwpup_logfile);
 		//Send mail with log
 		$sendmail=false;
 		if ($logdata['errors']>0 and $this->job['mailerroronly'] and !empty($this->job['mailaddresslog']))

@@ -62,8 +62,11 @@ function backwpup_joberrorhandler($errno, $errstr, $errfile, $errline) {
 	@fputs($fd,"<span style=\"background-color:c3c3c3;\" title=\"".$title."\">".date_i18n('Y-m-d H:i.s').":</span> <span".$style.">".$errorstype." ".$errstr."</span><br />\n");
 	@fclose($fd);
 		
-	if (!defined('DOING_CRON'))
+	if (!defined('DOING_CRON')) {
 		echo "<span style=\"background-color:c3c3c3;\" title=\"".$title."\">".date_i18n('Y-m-d H:i.s').":</span> <span".$style.">".$errorstype." ".$errstr."</span><script type=\"text/javascript\">window.scrollBy(0, 15);</script><br />\n";
+		@flush();
+		@ob_flush();
+	}
 	
 	//write new log header
 	if (isset($errors) or isset($warnings)) {
@@ -72,96 +75,24 @@ function backwpup_joberrorhandler($errno, $errstr, $errfile, $errline) {
 			$line=@fgets($fd);
 			if (stripos($line,"<meta name=\"backwpup_errors\"") !== false and isset($errors)) {
 				@fseek($fd,$filepos);
-				@fputs($fd,"<meta name=\"backwpup_errors\" content=\"".$errors."\" />".backwpup_fillspases(4-strlen($errors))."\n");
+				@fputs($fd,str_pad("<meta name=\"backwpup_errors\" content=\"".$errors."\" />",100)."\n");
 				break;
 			}
 			if (stripos($line,"<meta name=\"backwpup_warnings\"") !== false and isset($warnings)) {
 				@fseek($fd,$filepos);
-				@fputs($fd,"<meta name=\"backwpup_warnings\" content=\"".$warnings."\" />".backwpup_fillspases(4-strlen($warnings))."\n");
+				@fputs($fd,str_pad("<meta name=\"backwpup_warnings\" content=\"".$warnings."\" />",100)."\n");
 				break;
 			}
 			$filepos=ftell($fd);
 		}
 		@fclose($fd);
 	}
-	
-	@flush();
-	@ob_flush();
 		
 	if ($errno==E_ERROR or $errno==E_CORE_ERROR or $errno==E_COMPILE_ERROR) { //Die on fatal php errors.
 		die();
 	}
 	//true for nor more php error hadling.
 	return true;
-}
-	
-//PCL Zip trace functions
-function PclTraceFctStart($p_file, $p_line, $p_name, $p_param="", $p_message="") {
-	return;
-}
-function TrFctStart($p_file, $p_line, $p_name, $p_param="", $p_message="") {
-	return;
-}
-function PclTraceFctEnd($p_file, $p_line, $p_level=1, $p_message="") {
-	return;
-}
-function TrFctEnd($p_file, $p_line, $p_level=1, $p_message="") {
-	return;
-}
-function PclTraceFctMessage($p_file, $p_line, $p_level, $p_message="") {
-	TrFctMessage($p_file, $p_line, $p_level, $p_message);
-}
-function TrFctMessage($p_file, $p_line, $p_level, $p_message="") {
-	global $backwpup_logfile;
-	global $backwpup_pcl_log_level;
-
-    if (($backwpup_pcl_log_level < $p_level))
-      return;
-	
-	switch ($p_level) {
-	case 1:
-        $errorstype = __("[PCLZIP ERROR]");
-		$logheader=backwpup_read_logheader($backwpup_logfile); //read error count from log header
-		$errors=$logheader['errors']+1;
-		$style=' style="background-color:red;"';
-        break;
-	default:
-        $errorstype = "[PCLZIP ".$p_level."]";
-		$style='';
-        break;
-    }
-	
-	$title="[Line: ".$p_line."|File: ".basename($p_file)."|Mem: ".backwpup_formatBytes(@memory_get_usage())."|Mem Max: ".backwpup_formatBytes(@memory_get_peak_usage())."|Mem Limit: ".ini_get('memory_limit')."]";
-		
-	//wirte log file
-	$fd=@fopen($backwpup_logfile,"a+");
-	@fputs($fd,"<span style=\"background-color:c3c3c3;\" title=\"".$title."\">".date_i18n('Y-m-d H:i.s').":</span> <span".$style.">".$errorstype." ".$p_message."</span><br />\n");
-	@fclose($fd);
-		
-	if (!defined('DOING_CRON'))
-		echo "<span style=\"background-color:c3c3c3;\" title=\"".$title."\">".date_i18n('Y-m-d H:i.s').":</span> <span".$style.">".$errorstype." ".$p_message."</span><script type=\"text/javascript\">window.scrollBy(0, 15);</script><br />\n";
-	
-	//write new log header
-	if (isset($errors) or isset($warnings)) {
-		$fd=@fopen($backwpup_logfile,"r+");
-		while (!feof($fd)) {
-			$line=@fgets($fd);
-			if (stripos($line,"<meta name=\"backwpup_errors\"") !== false and isset($errors)) {
-				@fseek($fd,$filepos);
-				@fputs($fd,"<meta name=\"backwpup_errors\" content=\"".$errors."\" />".backwpup_fillspases(4-strlen($errors))."\n");
-				break;
-			}
-			if (stripos($line,"<meta name=\"backwpup_warnings\"") !== false and isset($warnings)) {
-				@fseek($fd,$filepos);
-				@fputs($fd,"<meta name=\"backwpup_warnings\" content=\"".$warnings."\" />".backwpup_fillspases(4-strlen($warnings))."\n");
-				break;
-			}
-			$filepos=ftell($fd);
-		}
-		@fclose($fd);
-	}
-	
-	@flush();
 }
 
 	
@@ -173,8 +104,10 @@ class backwpup_dojob {
    
 	private $jobid=0;
 	private $filelist=array();
+	private $todo=array();
 	private $allfilesize=0;
 	private $backupfile='';
+	private $backupfileformat='.zip';
 	private $backupdir='';
 	private $logdir='';
 	private $logfile='';
@@ -192,17 +125,23 @@ class backwpup_dojob {
 		if ($backwpup_pcl_log_level<1 or $backwpup_pcl_log_level>5) //set to 1 for false values
 			$backwpup_pcl_log_level=1;
 		$jobs=get_option('backwpup_jobs'); //load jobdata
-		$jobs[$this->jobid]['starttime']=time(); //set start time for job
+		$jobs[$this->jobid]['starttime']=current_time('timestamp'); //set start time for job
 		$jobs[$this->jobid]['stoptime']='';	   //Set stop time for job
-		$jobs[$this->jobid]['scheduletime']=wp_next_scheduled('backwpup_cron',array('jobid'=>$this->jobid)); //set Schedule time to next scheduled
+		if ($schedteime=wp_next_scheduled('backwpup_cron',array('jobid'=>$this->jobid))) //set Schedule time to next scheduled
+			$jobs[$this->jobid]['scheduletime']=$schedteime;
 		update_option('backwpup_jobs',$jobs); //Save job Settings
 		$this->job=$jobs[$this->jobid];  //Set job settings
+		//set waht to do
+		$this->todo=explode('+',$this->job['type']);
+		//set Backup File format Dir
+		if (!empty($this->job['fileformart']) or $this->job['fileformart']=='.zip' or $this->job['fileformart']=='.tar' or $this->job['fileformart']=='.tar.gz' or $this->job['fileformart']=='.tar.bz2')
+			$this->backupfileformat=$this->job['fileformart'];
 		//set Temp Dir
 		$this->tempdir=untrailingslashit($this->cfg['dirtemp']);
 		if (empty($this->tempdir)) 
 			$this->tempdir=get_temp_dir().'backwpup';
 		//set Backup Dir
-		$this->backupdir=untrailingslashit($this->job['backupdir']);
+		$this->backupdir=untrailingslashit(str_replace('//','/',str_replace('\\','/',stripslashes($this->job['backupdir']))));
 		if (empty($this->backupdir)) 
 			$this->backupdir=get_temp_dir().'backwpup';
 		//set Logs Dir
@@ -210,8 +149,8 @@ class backwpup_dojob {
 		if (empty($this->logdir)) 
 			$this->logdir=get_temp_dir().'backwpup/logs';	
 		//set Backup file name only for jos that makes backups
-		if ($this->job['type']=='FILE' or $this->job['type']=='DB+FILE' or $this->job['type']=='DB') 
-			$this->backupfile='backwpup_'.$this->jobid.'_'.date_i18n('Y-m-d_H-i-s').'.zip';
+		if (in_array('FILE',$this->todo) or in_array('DB',$this->todo) or in_array('WPEXP',$this->todo)) 
+			$this->backupfile='backwpup_'.$this->jobid.'_'.date_i18n('Y-m-d_H-i-s').$this->backupfileformat;
 		//set Log file name
 		$this->logfile='backwpup_log_'.date_i18n('Y-m-d_H-i-s').'.html'; 
 		$backwpup_logfile=$this->logdir.'/'.$this->logfile;
@@ -221,15 +160,15 @@ class backwpup_dojob {
 		$fd=@fopen($backwpup_logfile,"a+");
 		@fputs($fd,"<html>\n<head>\n");
 		@fputs($fd,"<meta name=\"backwpup_version\" content=\"".BACKWPUP_VERSION."\" />\n");
-		@fputs($fd,"<meta name=\"backwpup_logtime\" content=\"".time()."\" />\n");
-		@fputs($fd,"<meta name=\"backwpup_errors\" content=\"0\" />".backwpup_fillspases(3)."\n");
-		@fputs($fd,"<meta name=\"backwpup_warnings\" content=\"0\" />".backwpup_fillspases(3)."\n");
+		@fputs($fd,"<meta name=\"backwpup_logtime\" content=\"".current_time('timestamp')."\" />\n");
+		@fputs($fd,str_pad("<meta name=\"backwpup_errors\" content=\"0\" />",100)."\n");
+		@fputs($fd,str_pad("<meta name=\"backwpup_warnings\" content=\"0\" />",100)."\n");
 		@fputs($fd,"<meta name=\"backwpup_jobid\" content=\"".$this->jobid."\" />\n");
 		@fputs($fd,"<meta name=\"backwpup_jobname\" content=\"".$this->job['name']."\" />\n");
-		@fputs($fd,"<meta name=\"backwpup_jobtype\" content=\"".backwpup_backup_types($this->job['type'],false)."\" />\n");
+		@fputs($fd,"<meta name=\"backwpup_jobtype\" content=\"".$this->job['type']."\" />\n");
 		if (!empty($this->backupfile))
 			@fputs($fd,"<meta name=\"backwpup_backupfile\" content=\"".$this->backupdir."/".$this->backupfile."\" />\n");
-		@fputs($fd,"<meta name=\"backwpup_jobruntime\" content=\"0\" />".backwpup_fillspases(9)."\n");
+		@fputs($fd,str_pad("<meta name=\"backwpup_jobruntime\" content=\"0\" />",100)."\n");
 		@fputs($fd,"<title>".sprintf(__('BackWPup Log for %1$s from %2$s at %3$s','backwpup'),$this->job['name'],date_i18n(get_option('date_format')),date_i18n(get_option('time_format')))."</title>\n</head>\n<body style=\"font-family:monospace;font-size:12px;white-space:nowrap;\">\n");
 		@fclose($fd);
 		//PHP Error handling
@@ -253,39 +192,45 @@ class backwpup_dojob {
 			trigger_error(sprintf(__('Memory limit set to %1$s ,because can not use PHP: memory_get_usage() function to dynamicli increase the Memeory!','backwpup'),ini_get('memory_limit')),E_USER_WARNING);
 		}
 		//run job parts
-		switch ($this->job['type']) {
-		case 'CHECK':
-			$this->check_db($this->job['dbexclude']);
-			break;
-		case 'OPTIMIZE':
-			$this->optimize_db($this->job['dbexclude']);
-			break;
-		case 'DB':
-			$this->dump_db($this->job['dbexclude']);
-			$this->zip_files();
+		foreach($this->todo as $key => $value) {
+			switch ($value) {
+			case 'DB':
+				$this->dump_db($this->job['dbexclude']);
+				break;
+			case 'WPEXP':
+				$this->export_wp();
+				break;
+			case 'FILE':
+				$this->file_list();
+				break;
+			}
+		}
+		
+		if (isset($this->filelist[0][79001])) { // Zip Files and put it to destionation if filelist isnt empty
+			if ($this->backupfileformat==".zip")
+				$this->zip_files();
+			elseif ($this->backupfileformat==".tar.gz" or $this->backupfileformat==".tar.bz2" or $this->backupfileformat==".tar")
+				$this->tar_pack_files();
+			else
+				return;
+			if (!file_exists($this->backupdir.'/'.$this->backupfile))
+				return;
 			$this->destination_mail();
 			$this->destination_ftp();
 			$this->destination_s3();
-			$this->destination_dir();
-			break;
-		case 'DB+FILE':
-			$this->dump_db($this->job['dbexclude']);
-			$this->file_list();
-			$this->zip_files();
-			$this->destination_mail();
-			$this->destination_ftp();
-			$this->destination_s3();
-			$this->destination_dir();
-			break;
-		case 'FILE':
-			$this->file_list();
-			$this->zip_files();
-			$this->destination_mail();
-			$this->destination_ftp();
-			$this->destination_s3();
-			$this->destination_dir();
-			break;
-        }
+			$this->destination_dir();		
+		}
+		
+		foreach($this->todo as $key => $value) {
+			switch ($value) {
+			case 'CHECK':
+				$this->check_db($this->job['dbexclude']);
+				break;
+			case 'OPTIMIZE':
+				$this->optimize_db($this->job['dbexclude']);
+				break;
+			}
+		}	
 	}
 	
 	private function _check_folders($folder) {
@@ -350,6 +295,40 @@ class backwpup_dojob {
 		return true;	
 	}
 	
+	private function maintenance_mode($enable = false) {
+		if (!$this->job['maintenance'])
+			return;
+			
+		if ( $enable ) {
+			trigger_error(__('Set Blog to Maintenance Mode','backwpup'),E_USER_NOTICE);
+			if ( class_exists('WPMaintenanceMode') ) { //Support for WP Maintenance Mode Plugin
+				update_option('wp-maintenance-mode-msqld','1');			
+			} elseif ( class_exists('MaintenanceMode') ) { //Support for Maintenance Mode Plugin
+				$mamo=get_option('plugin_maintenance-mode');
+				$mamo['mamo_activate']='on_'.current_time('timestamp');
+				$mamo['mamo_backtime_days']='0';
+				$mamo['mamo_backtime_hours']='0';
+				$mamo['mamo_backtime_mins']='5';
+				update_option('plugin_maintenance-mode',$mamo);				
+			} else { //WP Support
+				$fdmain=fopen(trailingslashit(ABSPATH).'.maintenance','w');
+				fputs($fdmain,'<?php $upgrading = ' . time() . '; ?>');
+				fclose($fdmain);			
+			}
+		} else {
+			trigger_error(__('Set Blog to normal Mode','backwpup'),E_USER_NOTICE);
+			if ( class_exists('WPMaintenanceMode') ) { //Support for WP Maintenance Mode Plugin
+				update_option('wp-maintenance-mode-msqld','0');	
+			} elseif ( class_exists('MaintenanceMode') ) { //Support for Maintenance Mode Plugin
+				$mamo=get_option('plugin_maintenance-mode');
+				$mamo['mamo_activate']='off';
+				update_option('plugin_maintenance-mode',$mamo);					
+			} else { //WP Support
+				@unlink(trailingslashit(ABSPATH).'.maintenance');
+			}
+		}
+	}
+	
 	private function check_db($exclude_tables) {
 		global $wpdb;
 		
@@ -365,8 +344,10 @@ class backwpup_dojob {
 			}
 		}
 		
+		
 		//check tables
 		if (sizeof($tables)>0) {
+			$this->maintenance_mode(true);
 			foreach ($tables as $table) {
 				$check=$wpdb->get_row('CHECK TABLE `'.$table.'` MEDIUM', ARRAY_A);
 				if ($check['Msg_type']=='error')
@@ -393,16 +374,14 @@ class backwpup_dojob {
 				}
 			}
 			$wpdb->flush();
+			$this->maintenance_mode(false);
 			trigger_error(__('Database check done!','backwpup'),E_USER_NOTICE);
 		} else {
 			trigger_error(__('No Tables to check','backwpup'),E_USER_WARNING);
 		}	
 	}
 
-
 	private function dump_db_table($table,$status,$file) {
-		global $wpdb;
-		$table = str_replace("´", "´´", $table); //esc table name
 
 		// create dump
 		fwrite($file, "\n");
@@ -414,8 +393,8 @@ class backwpup_dojob {
 		fwrite($file, "/*!40101 SET character_set_client = '".mysql_client_encoding()."' */;\n");
 		//Dump the table structure
 		$result=mysql_query("SHOW CREATE TABLE `".$table."`");
-		if ($sqlerr=mysql_error($wpdb->dbh)) {
-			trigger_error(sprintf(__('BackWPup database error %1$s for query %2$s','backwpup'), $sqlerr, "SHOW CREATE TABLE `".$table."`"),E_USER_ERROR);
+		if (!$result) {
+			trigger_error(sprintf(__('BackWPup database error %1$s for query %2$s','backwpup'), mysql_error(), "SHOW CREATE TABLE `".$table."`"),E_USER_ERROR);
 			return false;
 		}
 		$tablestruc=mysql_fetch_assoc($result);
@@ -424,8 +403,8 @@ class backwpup_dojob {
 	
 		//take data of table
 		$result=mysql_query("SELECT * FROM `".$table."`");
-		if ($sqlerr=mysql_error($wpdb->dbh)) {
-			trigger_error(sprintf(__('BackWPup database error %1$s for query %2$s','backwpup'), $sqlerr, "SELECT * FROM `".$table."`"),E_USER_ERROR);
+		if (!$result) {
+			trigger_error(sprintf(__('BackWPup database error %1$s for query %2$s','backwpup'), mysql_error(), "SELECT * FROM `".$table."`"),E_USER_ERROR);
 			return false;
 		}
 	
@@ -435,6 +414,7 @@ class backwpup_dojob {
 		fwrite($file, "LOCK TABLES `".$table."` WRITE;\n\n");
 		if ($status['Engine']=='MyISAM')
 			fwrite($file, "/*!40000 ALTER TABLE `".$table."` DISABLE KEYS */;\n");
+
 		
 		while ($data = mysql_fetch_assoc($result)) {
 			$keys = array();
@@ -444,10 +424,9 @@ class backwpup_dojob {
 				if($value === NULL) // Make Value NULL to string NULL
 					$value = "NULL";
 				elseif($value === "" or $value === false) // if empty or false Value make  "" as Value
-					$value = '""';
+					$value = "''";
 				elseif(!is_numeric($value)) //is value not numeric esc
-					$value = "\"".mysql_real_escape_string($value)."\"";
-		
+					$value = "'".mysql_real_escape_string($value)."'";
 				$values[] = $value;
 			}
 			// make data dump
@@ -461,9 +440,12 @@ class backwpup_dojob {
 	public function dump_db($exclude_tables) {
 		global $wpdb;
 		trigger_error(__('Run Database Dump to file...','backwpup'),E_USER_NOTICE);
+		$this->maintenance_mode(true);
 
 		//Tables to backup		
 		$tables=$wpdb->get_col('SHOW TABLES FROM `'.DB_NAME.'`');
+		if ($sqlerr=mysql_error($wpdb->dbh)) 
+			trigger_error(sprintf(__('BackWPup database error %1$s for query %2$s','backwpup'), $sqlerr, "SHOW TABLES FROM `'.DB_NAME.'`"),E_USER_ERROR);
 		if (is_array($exclude_tables)) {
 			foreach($tables as $tablekey => $tablevalue) {
 				if (in_array($tablevalue,$exclude_tables))
@@ -533,11 +515,25 @@ class backwpup_dojob {
 		trigger_error(__('Database Dump done!','backwpup'),E_USER_NOTICE);
 		//add database file to backupfiles
 		trigger_error(__('Add Database Dump to Backup:','backwpup').' '.DB_NAME.'.sql '.backwpup_formatBytes(filesize($this->tempdir.'/'.DB_NAME.'.sql')),E_USER_NOTICE);
-		$this->allfilesize=$this->allfilesize+filesize($this->tempdir.'/'.DB_NAME.'.sql');
+		$this->allfilesize+=filesize($this->tempdir.'/'.DB_NAME.'.sql');
 		$this->filelist[]=array(79001=>$this->tempdir.'/'.DB_NAME.'.sql',79003=>DB_NAME.'.sql');
-	
+		
+		$this->maintenance_mode(false);
 	}	
-	
+
+	public function export_wp() {
+		trigger_error(__('Run Wordpress Export to XML file...','backwpup'),E_USER_NOTICE);
+		if (copy(WP_PLUGIN_URL.'/'.BACKWPUP_PLUGIN_DIR.'/app/wp_xml_export.php?ABSPATH='.ABSPATH.'&_nonce='.substr(md5(md5(SECURE_AUTH_KEY)),10,10),$this->tempdir.'/wordpress.' . date( 'Y-m-d' ) . '.xml')) {
+			trigger_error(__('Export to XML done!','backwpup'),E_USER_NOTICE);
+			//add database file to backupfiles
+			trigger_error(__('Add XML Export to Backup:','backwpup').' wordpress.' . date( 'Y-m-d' ) . '.xml '.backwpup_formatBytes(filesize($this->tempdir.'/wordpress.' . date( 'Y-m-d' ) . '.xml')),E_USER_NOTICE);
+			$this->allfilesize+=filesize($this->tempdir.'/wordpress.' . date( 'Y-m-d' ) . '.xml');
+			$this->filelist[]=array(79001=>$this->tempdir.'/wordpress.' . date( 'Y-m-d' ) . '.xml',79003=>'wordpress.' . date( 'Y-m-d' ) . '.xml');
+		} else {
+			trigger_error(__('Can not Export to XML!','backwpup'),E_USER_ERROR);
+		}
+	}	
+
 	public function optimize_db($exclude_tables) {
 		global $wpdb;
 		
@@ -554,6 +550,7 @@ class backwpup_dojob {
 		}
 		
 		if (sizeof($tables)>0) {
+			$this->maintenance_mode(true);
 			foreach ($tables as $table) {
 				$optimize=$wpdb->get_row('OPTIMIZE TABLE `'.$table.'`', ARRAY_A);
 				if ($optimize['Msg_type']=='error')
@@ -568,6 +565,7 @@ class backwpup_dojob {
 			}
 			$wpdb->flush();
 			trigger_error(__('Database optimize done!','backwpup'),E_USER_NOTICE);
+			$this->maintenance_mode(false);
 		} else {
 			trigger_error(__('No Tables to optimize','backwpup'),E_USER_WARNING);
 		}	
@@ -583,7 +581,7 @@ class backwpup_dojob {
 				if ( in_array($file, array('.', '..','.svn') ) )
 					continue;
 				foreach ($excludes as $exclusion) { //exclude dirs and files
-					if (false !== stripos($folder.'/'.$file,str_replace('\\','/',$exclusion)))
+					if (false !== stripos($folder.'/'.$file,$exclusion))
 						continue 2;
 				}
 				if (!$this->job['backuproot'] and false !== stripos($folder.'/'.$file,str_replace('\\','/',ABSPATH)) and false === stripos($folder.'/'.$file,str_replace('\\','/',WP_CONTENT_DIR)) and !is_dir($folder.'/'.$file))
@@ -595,10 +593,9 @@ class backwpup_dojob {
 				if ( is_dir( $folder . '/' . $file ) ) {
 					$this->_file_list_folder( $folder . '/' . $file, $levels - 1, $excludes);
 				} elseif (is_file( $folder . '/' . $file )) {
-					if (is_readable($folder . '/' . $file)) {
+					if (is_readable($folder . '/' . $file)) { //add file to filelist
 						$this->filelist[]=array(79001=>$folder.'/' .$file,79003=>str_replace(str_replace('\\','/',trailingslashit(ABSPATH)),'',$folder.'/') . $file);
 						$this->allfilesize=$this->allfilesize+filesize($folder . '/' . $file);
-						trigger_error(__('Add File to Backup:','backwpup').' '.$folder . '/' . $file.' '.backwpup_formatBytes(filesize($folder . '/' . $file)),E_USER_NOTICE);
 					} else {
 						trigger_error(__('Can not read file:','backwpup').' '.$folder . '/' . $file,E_USER_WARNING);
 					}
@@ -612,6 +609,7 @@ class backwpup_dojob {
 	
 	public function file_list() {
 		//Make filelist
+		trigger_error(__('Make a list of files to Backup ....','backwpup'),E_USER_NOTICE);
 		$backwpup_exclude=array(); $dirinclude=array();
 	
 		if (!empty($this->job['fileexclude'])) 
@@ -628,7 +626,7 @@ class backwpup_dojob {
 	
 		//include dirs
 		if (!empty($this->job['dirinclude'])) 
-			$dirinclude=explode(',',str_replace('\\','/',$this->job['dirinclude']));
+			$dirinclude=explode(',',$this->job['dirinclude']);
 		
 		if ($this->job['backuproot']) //Include extra path
 			$dirinclude[]=ABSPATH;
@@ -643,36 +641,149 @@ class backwpup_dojob {
 				if (is_dir($dirincludevalue)) 
 					$this->_file_list_folder(untrailingslashit(str_replace('\\','/',$dirincludevalue)),100,$backwpup_exclude);
 			}
-		}		
-	}	
+		}
 
-	public function zip_files() {
-		
-		define( 'PCLZIP_TEMPORARY_DIR', $this->tempdir );
-		if (!class_exists('PclZip')) require_once 'libs/pclzip-trace.lib.php';
-		
-		
-		
 		if (!is_array($this->filelist[0])) {
 			trigger_error(__('No files to Backup','backwpup'),E_USER_ERROR);
 		} else {
 			trigger_error(__('Size off all files:','backwpup').' '.backwpup_formatBytes($this->allfilesize),E_USER_NOTICE);
 		}
+	
+	}	
 
-		//Create Zip File
-		if (is_array($this->filelist[0])) {
-			$this->need_free_memory(10485760); //10MB free memory for zip
+	public function zip_files() {
+		
+		if (class_exists('ZipArchive')) {  //use php zip lib
 			trigger_error(__('Create Backup Zip file...','backwpup'),E_USER_NOTICE);
-			$zipbackupfile = new PclZip($this->backupdir.'/'.$this->backupfile);
-			if (0==$zipbackupfile -> create($this->filelist,PCLZIP_OPT_ADD_TEMP_FILE_ON)) {
-				trigger_error(__('Zip file create:','backwpup').' '.$zipbackupfile->errorInfo(true),E_USER_ERROR);
+			$zip = new ZipArchive;
+			if ($res=$zip->open($this->backupdir.'/'.$this->backupfile,ZIPARCHIVE::CREATE) === TRUE) {
+				foreach($this->filelist as $key => $files) {
+					if ($zip->addFile($files[79001], $files[79003])) {
+						trigger_error(__('Add File to ZIP file:','backwpup').' '.$files[79001].' '.backwpup_formatBytes(filesize($files[79001])),E_USER_NOTICE);
+					} else {
+						trigger_error(__('Can not add File to ZIP file:','backwpup').' '.$files[79001],E_USER_ERROR);
+					}
+				}
+				$zip->close();
+				trigger_error(__('Backup Zip file create done!','backwpup'),E_USER_NOTICE);
 			} else {
-				trigger_error(__('Backup Zip file create done! File size is:','backwpup').' '.backwpup_formatBytes(filesize($this->backupdir.'/'.$this->backupfile)),E_USER_NOTICE);
+				trigger_error(__('Can not create Backup ZIP file:','backwpup').' '.$res,E_USER_ERROR);
+			}
+		
+		} else { //use PclZip
+			define( 'PCLZIP_TEMPORARY_DIR', $this->tempdir );
+			if (!class_exists('PclZip')) require_once 'libs/pclzip.lib.php';
+		
+			//Create Zip File
+			if (is_array($this->filelist[0])) {
+				$this->need_free_memory(10485760); //10MB free memory for zip
+				trigger_error(__('Create Backup Zip (PclZip) file...','backwpup'),E_USER_NOTICE);
+				foreach($this->filelist as $key => $files) {
+					trigger_error(__('Add File to ZIP file:','backwpup').' '.$files[79001].' '.backwpup_formatBytes(filesize($files[79001])),E_USER_NOTICE);
+				}	
+				$zipbackupfile = new PclZip($this->backupdir.'/'.$this->backupfile);
+				if (0==$zipbackupfile -> create($this->filelist,PCLZIP_OPT_ADD_TEMP_FILE_ON)) {
+					trigger_error(__('Zip file create:','backwpup').' '.$zipbackupfile->errorInfo(true),E_USER_ERROR);
+				} else {				
+					trigger_error(__('Backup Zip file create done!','backwpup'),E_USER_NOTICE);
+				}
 			}
 		}
-		
 	}
 	
+	public function tar_pack_files() {
+		
+		if ($this->backupfileformat=='.tar.gz') {
+			$tarbackup=gzopen($this->backupdir.'/'.$this->backupfile,'w9');
+		} elseif ($this->backupfileformat=='.tar.bz2') {
+			$tarbackup=bzopen($this->backupdir.'/'.$this->backupfile,'w');
+		} else {
+			$tarbackup=fopen($this->backupdir.'/'.$this->backupfile,'w');
+		}
+		
+		if (!$tarbackup) {
+			trigger_error(__('Can not create TAR Backup file','backwpup'),E_USER_ERROR);
+			return;
+		} else {
+			trigger_error(__('Create Backup Archive file...','backwpup'),E_USER_NOTICE);
+		}
+		
+		$this->need_free_memory(1048576); //1MB free memory for zip
+		
+		foreach($this->filelist as $key => $files) {
+				trigger_error(__('Add File to Backup Archive:','backwpup').' '.$files[79001].' '.backwpup_formatBytes(filesize($files[79001])),E_USER_NOTICE);
+				// Get file information
+				$file_information = stat($files[79001]);
+
+				// Generate the TAR header for this file
+				$header = pack("a100a8a8a8a12a12a8a1a100a6a2a32a32a8a8a155a12",
+						  substr($files[79003],0,100),  				//name of file  100
+						  sprintf("%07o", $file_information['mode']), 	//file mode  8
+						  sprintf("%07o", $file_information['uid']),	//owner user ID  8
+						  sprintf("%07o", $file_information['gid']),	//owner group ID  8
+						  sprintf("%011o", $file_information['size']),	//length of file in bytes  12
+						  sprintf("%011o", $file_information['mtime']),	//modify time of file  12
+						  "        ",									//checksum for header  8
+						  0,											//type of file  0 or null = File, 5=Dir
+						  "",											//name of linked file  100
+						  "ustar ",										//USTAR indicator  6
+						  " ",											//USTAR version  2
+						  "Unknown",									//owner user name 32
+						  "Unknown",									//owner group name 32
+						  "",											//device major number 8
+						  "",											//device minor number 8
+						  substr($files[79003],101),					//prefix for file name 155
+						  "");											//fill block 512K
+							
+				// Computes the unsigned Checksum of a file's header
+				$checksum = 0;
+				for ($i = 0; $i < 512; $i++)
+					$checksum += ord(substr($header, $i, 1));
+				$checksum = pack("a8", sprintf("%07o", $checksum));
+				
+				$header = substr_replace($header, $checksum, 148, 8);
+				
+				if ($this->backupfileformat=='.tar.gz') {
+					gzwrite($tarbackup, $header);
+				} elseif ($this->backupfileformat=='.tar.bz2') {
+					bzwrite($tarbackup, $header);
+				} else {
+					fwrite($tarbackup, $header);
+				}
+				
+				// read/write files in 512K Blocks
+				$fd=fopen($files[79001],'rb');
+				while(!feof($fd)) {
+					$filedata=fread($fd,512);
+					if (strlen($filedata)>0) {
+						if ($this->backupfileformat=='.tar.gz') {
+							gzwrite($tarbackup,pack("a512", $filedata));
+						} elseif ($this->backupfileformat=='.tar.bz2') {
+							bzwrite($tarbackup,pack("a512", $filedata));
+						} else {
+							fwrite($tarbackup,pack("a512", $filedata));
+						}
+					}
+				}
+				fclose($fd);
+			}
+		
+		
+		if ($this->backupfileformat=='.tar.gz') {
+			gzwrite($tarbackup, pack("a1024", "")); // Add 1024 bytes of NULLs to designate EOF
+			gzclose($tarbackup);	
+		} elseif ($this->backupfileformat=='.tar.bz2') {
+			bzwrite($tarbackup, pack("a1024", "")); // Add 1024 bytes of NULLs to designate EOF
+			bzclose($tarbackup);
+		} else {
+			fwrite($tarbackup, pack("a1024", "")); // Add 1024 bytes of NULLs to designate EOF
+			fclose($tarbackup);	
+		}
+				
+		trigger_error(__('Backup Archive file create done!','backwpup'),E_USER_NOTICE);
+	}
+	
+		
 	public function _ftp_raw_helper($ftp_conn_id,$command) { //FTP Comands helper function
 		$return=ftp_raw($ftp_conn_id,$command);
 		if (strtoupper(substr(trim($command),0,4))=="PASS") {
@@ -703,6 +814,11 @@ class backwpup_dojob {
 	
 	
 	public function destination_ftp() {
+		$this->job['ftpdir']=trailingslashit(str_replace('//','/',str_replace('\\','/',stripslashes(trim($this->job['ftpdir'])))));
+		if ($this->job['ftpdir']=='/')
+			$this->job['ftpdir']='';
+	
+	
 		if (empty($this->job['ftphost']) or empty($this->job['ftpuser']) or empty($this->job['ftppass'])) 
 			return false;
 	
@@ -775,26 +891,26 @@ class backwpup_dojob {
 			}
 		}
 			
-		if (ftp_put($ftp_conn_id, trailingslashit($this->job['ftpdir']).$this->backupfile, $this->backupdir.'/'.$this->backupfile, FTP_BINARY))  //transfere file
-			trigger_error(__('Backup File transferred to FTP Server:','backwpup').' '.trailingslashit($this->job['ftpdir']).$this->backupfile,E_USER_NOTICE);
+		if (ftp_put($ftp_conn_id, $this->job['ftpdir'].$this->backupfile, $this->backupdir.'/'.$this->backupfile, FTP_BINARY))  //transfere file
+			trigger_error(__('Backup File transferred to FTP Server:','backwpup').' '.$this->job['ftpdir'].$this->backupfile,E_USER_NOTICE);
 		else
 			trigger_error(__('Can not transfer backup to FTP server.','backwpup'),E_USER_ERROR);
-			
-		unset($backupfilelist);			
+		
 		if ($this->job['ftpmaxbackups']>0) { //Delete old backups
-			if ($filelist=ftp_nlist($ftp_conn_id, trailingslashit($this->job['ftpdir']))) {
+			$backupfilelist=array();
+			if ($filelist=ftp_nlist($ftp_conn_id, $this->job['ftpdir'])) {
 				foreach($filelist as $files) {
-					if ('backwpup_'.$this->jobid.'_' == substr(basename($files),0,strlen('backwpup_'.$this->jobid.'_')) and ".zip" == substr(basename($files),-4))
+					if ('backwpup_'.$this->jobid.'_' == substr(basename($files),0,strlen('backwpup_'.$this->jobid.'_')) and $this->backupfileformat == substr(basename($files),-strlen($this->backupfileformat)))
 						$backupfilelist[]=basename($files);
 				}
 				if (sizeof($backupfilelist)>0) {
 					rsort($backupfilelist);
 					$numdeltefiles=0;
 					for ($i=$this->job['ftpmaxbackups'];$i<sizeof($backupfilelist);$i++) {
-						if (ftp_delete($ftp_conn_id, trailingslashit($this->job['ftpdir']).$backupfilelist[$i])) //delte files on ftp
+						if (ftp_delete($ftp_conn_id, $this->job['ftpdir'].$backupfilelist[$i])) //delte files on ftp
 						$numdeltefiles++;
 						else 
-							trigger_error(__('Can not delete file on FTP Server:','backwpup').' '.trailingslashit($this->job['ftpdir']).$backupfilelist[$i],E_USER_ERROR);
+							trigger_error(__('Can not delete file on FTP Server:','backwpup').' '.$this->job['ftpdir'].$backupfilelist[$i],E_USER_ERROR);
 					}
 					if ($numdeltefiles>0)
 						trigger_error($numdeltefiles.' '.__('files deleted on FTP Server:','backwpup'),E_USER_NOTICE);
@@ -876,6 +992,10 @@ class backwpup_dojob {
 	}
 
 	public function destination_s3() {
+		$this->job['awsdir']=trailingslashit(str_replace('//','/',str_replace('\\','/',stripslashes(trim($this->job['awsdir'])))));
+		if ($this->job['awsdir']=='/')
+			$this->job['awsdir']='';
+		
 		if (empty($this->job['awsAccessKey']) or empty($this->job['awsSecretKey']) or empty($this->job['awsBucket'])) 
 			return false;
 
@@ -891,18 +1011,18 @@ class backwpup_dojob {
 		if (in_array($this->job['awsBucket'],$s3->listBuckets())) {
 			trigger_error(__('Connected to S3 Bucket:','backwpup').' '.$this->job['awsBucket'],E_USER_NOTICE);
 			//Transfer Backup to S3
-			if ($s3->putObjectFile($this->backupdir.'/'.$this->backupfile, $this->job['awsBucket'], str_replace('//','/',trailingslashit($this->job['awsdir'])).$this->backupfile, S3::ACL_PRIVATE))  //transfere file to S3
-				trigger_error(__('Backup File transferred to S3://','backwpup').$this->job['awsBucket'].'/'.str_replace('//','/',trailingslashit($this->job['awsdir'])).$this->backupfile,E_USER_NOTICE);
+			if ($s3->putObjectFile($this->backupdir.'/'.$this->backupfile, $this->job['awsBucket'], $this->job['awsdir'].$this->backupfile, S3::ACL_PRIVATE))  //transfere file to S3
+				trigger_error(__('Backup File transferred to S3://','backwpup').$this->job['awsBucket'].'/'.$this->job['awsdir'].$this->backupfile,E_USER_NOTICE);
 			else
 				trigger_error(__('Can not transfer backup to S3.','backwpup'),E_USER_ERROR);
-		
-			unset($backupfilelist);			
+			
 			if ($this->job['awsmaxbackups']>0) { //Delete old backups
+				$backupfilelist=array();
 				if (($contents = $s3->getBucket($this->job['awsBucket'])) !== false) {
 					foreach ($contents as $object) {
-						if (trailingslashit($this->job['awsdir'])==substr($object['name'],0,strlen(trailingslashit($this->job['awsdir'])))) {
+						if ($this->job['awsdir']==dirname(str_replace('\\','/',$object['name']))) {
 							$files=basename($object['name']);
-							if ('backwpup_'.$this->jobid.'_' == substr(basename($files),0,strlen('backwpup_'.$this->jobid.'_')) and ".zip" == substr(basename($files),-4))
+							if ('backwpup_'.$this->jobid.'_' == substr(basename($files),0,strlen('backwpup_'.$this->jobid.'_')) and $this->backupfileformat == substr(basename($files),-strlen($this->backupfileformat)))
 								$backupfilelist[]=basename($object['name']);
 						}
 					}
@@ -911,10 +1031,10 @@ class backwpup_dojob {
 					rsort($backupfilelist);
 					$numdeltefiles=0;
 					for ($i=$this->job['awsmaxbackups'];$i<sizeof($backupfilelist);$i++) {
-						if ($s3->deleteObject($this->job['awsBucket'], str_replace('//','/',trailingslashit($this->job['awsdir']).$backupfilelist[$i]))) //delte files on S3
+						if ($s3->deleteObject($this->job['awsBucket'], $this->job['awsdir'].$backupfilelist[$i])) //delte files on S3
 							$numdeltefiles++;
 						else 
-							trigger_error(__('Can not delete file on S3//:','backwpup').$this->job['awsBucket'].'/'.str_replace('//','/',trailingslashit($this->job['awsdir']).$backupfilelist[$i]),E_USER_ERROR);
+							trigger_error(__('Can not delete file on S3//:','backwpup').$this->job['awsBucket'].'/'.$this->job['awsdir'].$backupfilelist[$i],E_USER_ERROR);
 						if ($numdeltefiles>0)
 							trigger_error($numdeltefiles.' '.__('files deleted on S3 Bucket!','backwpup'),E_USER_NOTICE);
 					}
@@ -927,10 +1047,11 @@ class backwpup_dojob {
 
 	public function destination_dir() {
 		//Delete old Backupfiles
+		$backupfilelist=array();
 		if (!empty($this->job['maxbackups']) and !empty($this->job['backupdir']) and is_dir($this->job['backupdir'])) {
 			if ( $dir = @opendir($this->job['backupdir']) ) { //make file list	
 				while (($file = readdir($dir)) !== false ) {
-					if ('backwpup_'.$this->jobid.'_' == substr($file,0,strlen('backwpup_'.$this->jobid.'_')) and ".zip" == substr($file,-4))
+					if ('backwpup_'.$this->jobid.'_' == substr($file,0,strlen('backwpup_'.$this->jobid.'_')) and $this->backupfileformat == substr($file,-strlen($this->backupfileformat)))
 						$backupfilelist[]=$file;
 				}
 				@closedir( $dir );
@@ -952,13 +1073,17 @@ class backwpup_dojob {
 		global $backwpup_logfile;
 		
 		if (is_file($this->backupdir.'/'.$this->backupfile)) {
-			trigger_error(sprintf(__('Backup ZIP File size is %1s','backwpup'),backwpup_formatBytes(filesize($this->backupdir.'/'.$this->backupfile))),E_USER_NOTICE);
+			trigger_error(sprintf(__('Backup Archive File size is %1s','backwpup'),backwpup_formatBytes(filesize($this->backupdir.'/'.$this->backupfile))),E_USER_NOTICE);
 		}
 
 		if (is_file($this->tempdir.'/'.DB_NAME.'.sql') ) { //delete sql temp file
 			unlink($this->tempdir.'/'.DB_NAME.'.sql');
 		}
-
+		
+		if (is_file($this->tempdir.'/wordpress.' . date( 'Y-m-d' ) . '.xml') ) { //delete WP XML Export temp file
+			unlink($this->tempdir.'/wordpress.' . date( 'Y-m-d' ) . '.xml');
+		}
+		
 		if (empty($this->job['backupdir']) and ($this->backupdir!=$this->tempdir) and is_file($this->backupdir.'/'.$this->backupfile)) { //delete backup file in temp dir
 			unlink($this->backupdir.'/'.$this->backupfile);
 		}
@@ -985,20 +1110,19 @@ class backwpup_dojob {
 		}		
 		
 		$jobs=get_option('backwpup_jobs');
-		$jobs[$this->jobid]['stoptime']=time();
+		$jobs[$this->jobid]['stoptime']=current_time('timestamp');
 		$jobs[$this->jobid]['lastrun']=$jobs[$this->jobid]['starttime'];
 		$jobs[$this->jobid]['lastruntime']=$jobs[$this->jobid]['stoptime']-$jobs[$this->jobid]['starttime'];
-		$jobs[$this->jobid]['scheduletime']=wp_next_scheduled('backwpup_cron',array('jobid'=>$this->jobid));
 		update_option('backwpup_jobs',$jobs); //Save Settings
 		trigger_error(sprintf(__('Job done in %1s sec.','backwpup'),$jobs[$this->jobid]['lastruntime']),E_USER_NOTICE);
-		
+
 		//write runtime header
 		$fd=@fopen($backwpup_logfile,"r+");
 		while (!feof($fd)) {
 			$line=@fgets($fd);
 			if (stripos($line,"<meta name=\"backwpup_jobruntime\"") !== false) {
 				@fseek($fd,$filepos);
-				@fputs($fd,"<meta name=\"backwpup_jobruntime\" content=\"".$jobs[$this->jobid]['lastruntime']."\" />".backwpup_fillspases(10-strlen($jobs[$this->jobid]['lastruntime']))."\n");
+				@fputs($fd,str_pad("<meta name=\"backwpup_jobruntime\" content=\"".$jobs[$this->jobid]['lastruntime']."\" />",100)."\n");
 				break;
 			}
 			$filepos=ftell($fd);

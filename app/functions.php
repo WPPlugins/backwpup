@@ -8,8 +8,24 @@ if ( !defined('ABSPATH') )
 		$hook = add_management_page(__('BackWPup','backwpup'), __('BackWPup','backwpup'), '10', 'BackWPup','backwpup_options_page') ;
 		add_action('load-'.$hook, 'backwpup_options_load');
 		add_contextual_help($hook,backwpup_show_help());
-		register_column_headers('backwpup_options',array('cb'=>'<input type="checkbox" />','id'=>__('ID','backwpup'),'name'=>__('Name','backwpup'),'type'=>__('Type','backwpup'),'next'=>__('Next Run','backwpup'),'last'=>__('Last Run','backwpup')));
-		register_column_headers('backwpup_options_logs',array('cb'=>'<input type="checkbox" />','id'=>__('Job','backwpup'),'type'=>__('Type','backwpup'),'log'=>__('Backup/Log Date/Time','backwpup'),'status'=>__('Status','backwpup'),'size'=>__('Size','backwpup'),'runtime'=>__('Runtime','backwpup')));
+		switch($_REQUEST['action']) {
+		case 'logs':
+			register_column_headers($hook,array('cb'=>'<input type="checkbox" />','id'=>__('Job','backwpup'),'type'=>__('Type','backwpup'),'log'=>__('Backup/Log Date/Time','backwpup'),'status'=>__('Status','backwpup'),'size'=>__('Size','backwpup'),'runtime'=>__('Runtime','backwpup')));
+			break;
+		case 'edit':
+			break;
+		case 'settings':
+			break;
+		case 'tools':
+			break;
+		case 'runnow':
+			break;
+		case 'view_log':
+			break;
+		default:
+			register_column_headers($hook,array('cb'=>'<input type="checkbox" />','id'=>__('ID','backwpup'),'jobname'=>__('Job Name','backwpup'),'type'=>__('Type','backwpup'),'next'=>__('Next Run','backwpup'),'last'=>__('Last Run','backwpup')));
+			break;
+		}
 	}	
 	
 	// Help too display
@@ -30,7 +46,7 @@ if ( !defined('ABSPATH') )
 	
 	//Options Page
 	function backwpup_options_page() {
-		global $wpdb,$backwpup_message;
+		global $wpdb,$backwpup_message,$page_hook;
 		if (!current_user_can(10)) 
 			wp_die('No rights');
 		if(!empty($backwpup_message)) 
@@ -77,7 +93,7 @@ if ( !defined('ABSPATH') )
 			wp_die('No rights');
 		//Css for Admin Section
 		wp_enqueue_style('BackWpup',plugins_url('/'.BACKWPUP_PLUGIN_DIR.'/app/css/options.css'),'',BACKWPUP_VERSION,'screen');
-		//wp_enqueue_script('BackWpupOptions',plugins_url('/'.BACKWPUP_PLUGIN_DIR.'/app/js/otions.js'),'',BACKWPUP_VERSION,true);
+		wp_enqueue_script('BackWpupOptions',plugins_url('/'.BACKWPUP_PLUGIN_DIR.'/app/js/options.js'),'',BACKWPUP_VERSION,true);
 		//For save Options
 		require_once(WP_PLUGIN_DIR.'/'.BACKWPUP_PLUGIN_DIR.'/app/options-save.php');
 	}
@@ -111,9 +127,14 @@ if ( !defined('ABSPATH') )
 		if (empty($cfg['mailsendmail'])) $cfg['mailsendmail']=substr(ini_get('sendmail_path'),0,strpos(ini_get('sendmail_path'),' -'));
 		if (empty($cfg['memorylimit'])) $cfg['memorylimit']='128M';
 		if (empty($cfg['maxlogs'])) $cfg['maxlogs']=0;
-		if (empty($cfg['pcl_log_level'])) $cfg['pcl_log_level']=1;
-		if (empty($cfg['dirlogs'])) $cfg['dirlogs']=str_replace('\\','/',stripslashes(get_temp_dir().'backwpup/logs'));
-		if (empty($cfg['dirtemp'])) $cfg['dirtemp']=str_replace('\\','/',stripslashes(get_temp_dir().'backwpup'));
+		if (empty($cfg['dirtemp'])) {
+			$rand = substr( md5( md5( SECURE_AUTH_KEY ) ), -5 );
+			$cfg['dirtemp']=str_replace('\\','/',stripslashes(get_temp_dir().'backwpup-'.$rand));
+		}
+		if (empty($cfg['dirlogs'])) {
+			$rand = substr( md5( md5( SECURE_AUTH_KEY ) ), -5 );
+			$cfg['dirlogs']=str_replace('\\','/',WP_CONTENT_DIR).'/backwpup-'.$rand.'/logs';
+		}
 		update_option('backwpup',$cfg);
 	}
 	
@@ -174,7 +195,7 @@ if ( !defined('ABSPATH') )
 		require_once('backwpup_dojob.php');
 		$dojob= new backwpup_dojob($jobid);
 		unset($dojob);
-		return BACKWPUP_LOGFILE;
+		return $backwpup_logfile;
 	}
 	
 	//file size
@@ -189,39 +210,36 @@ if ( !defined('ABSPATH') )
 	
 	//echo long backup type name
 	function backwpup_backup_types($type='',$echo=false) {
-		switch($type) {
-		case 'DB+FILE':
-			$typename=__('Database &amp; File Backup','backwpup');
-			break;
-		case 'DB':
-			$typename=__('Database Backup','backwpup');
-			break;			
-		case 'FILE':
-			$typename=__('File Backup','backwpup');
-			break;
-		case 'OPTIMIZE':
-			$typename=__('Optimize Database Tables','backwpup');
-			break;
-		case 'CHECK':
-			$typename=__('Check Database Tables','backwpup');
-			break;
-		default:
-			$typename=array('DB+FILE','DB','FILE','OPTIMIZE','CHECK');
-			break;
+		$typename='';
+		if (!empty($type)) {
+			$todo=explode('+',$type);
+			foreach($todo as $key => $value) {
+				switch($value) {
+				case 'WPEXP':
+					$typename.=__('WP XML Export','backwpup')."<br />";
+					break;
+				case 'DB':
+					$typename.=__('Database Backup','backwpup')."<br />";
+					break;			
+				case 'FILE':
+					$typename.=__('File Backup','backwpup')."<br />";
+					break;
+				case 'OPTIMIZE':
+					$typename.=__('Optimize Database Tables','backwpup')."<br />";
+					break;
+				case 'CHECK':
+					$typename.=__('Check Database Tables','backwpup')."<br />";
+					break;
+				}
+			}
+		} else {
+			$typename=array('WPEXP','DB','FILE','OPTIMIZE','CHECK');
 		}
-		if ($echo and !empty($type)) 
+		
+		if ($echo) 
 			echo $typename;
 		else
 			return $typename;
-	}
-	
-	//add spases
-	function backwpup_fillspases($number) {
-		$spaces='';
-		for ($i=0;$i<$number;$i++) {
-			$spaces.=' ';
-		}
-		return $spaces;
 	}
 	
 	//read log file header
@@ -299,7 +317,7 @@ if ( !defined('ABSPATH') )
 				if (wp_next_scheduled('backwpup_cron',array('jobid'=>$jobid))) {
 					echo '<a href="'.wp_nonce_url('admin.php?page=BackWPup&action=edit&jobid='.$jobid, 'edit-job').'" title="'.__('Edit Job','backwpup').'">';
 					if ($jobvalue['starttime']>0 and empty($jobvalue['stoptime'])) {
-						$runtime=time()-$jobvalue['starttime'];
+						$runtime=current_time('timestamp')-$jobvalue['starttime'];
 						echo __('Running since:','backwpup').' '.$runtime.' '.__('sec.','backwpup');
 					} elseif ($time=wp_next_scheduled('backwpup_cron',array('jobid'=>$jobid))) {
 						echo date_i18n(get_option('date_format'),$time).' '.date_i18n(get_option('time_format'),$time);
@@ -316,7 +334,6 @@ if ( !defined('ABSPATH') )
 	function backwpup_add_dashboard() {
 		wp_add_dashboard_widget( 'backwpup_dashboard_widget', 'BackWPup', 'backwpup_dashboard_output' );		
 	}
-	
 	
 	// add all action and so on only if plugin loaded.
 	function backwpup_init() {

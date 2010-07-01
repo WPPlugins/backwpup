@@ -1,13 +1,13 @@
 <?PHP
-if (is_dir($_GET['ABSPATH']) and is_numeric($_GET['jobid'])) {
-	require_once($_GET['ABSPATH'].'/wp-load.php'); /** Setup WordPress environment */
+if (file_exists($_GET['wpabs'].'wp-load.php') and is_numeric(trim($_GET['jobid']))) {
+	require_once($_GET['wpabs'].'wp-load.php'); /** Setup WordPress environment */
 	check_admin_referer('dojob-now_' . (int)$_GET['jobid']);
 	backwpup_send_no_cache_header();
 	ignore_user_abort(true);
 	// flush any buffers and send the headers
-	@apache_setenv('no-gzip', 1);
-	@ini_set('zlib.output_compression', 0);
-	@ini_set('implicit_flush', 1);
+	//@apache_setenv('no-gzip', 1);
+	//@ini_set('zlib.output_compression', 0);
+	//@ini_set('implicit_flush', 1);
 	@flush();
 	@ob_flush();
 	
@@ -25,6 +25,7 @@ if (is_dir($_GET['ABSPATH']) and is_numeric($_GET['jobid'])) {
 </html>
 <?PHP
 } else {	
-	header("HTTP/1.0 404 Not Found");
+	//header("HTTP/1.0 404 Not Found");
+	echo "No Access!!!"
 }
 ?>

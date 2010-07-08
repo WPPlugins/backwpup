@@ -4,7 +4,7 @@ Donate link: https://www.paypal.com/cgi-bin/webscr?cmd=_donations&business=danie
 Tags: backup, admin, file, Database, mysql, cron, ftp, S3, export
 Requires at least: 2.8
 Tested up to: 3.0.0
-Stable tag: 1.0.8
+Stable tag: 1.0.9
 
 Backup and more of your WordPress Blog Database and Files
 
@@ -81,6 +81,13 @@ Pleace mail only littele archives
 1. Job Page
 
 == Changelog ==
+= 1.0.9 =
+* change s3 class to hide warnigs
+* add option to make MySQL INSERTs shorter (smaler dump file size.)
+* add requerments checks
+* ajaxed S3 bucket selection in job settings
+* add S3 Buckt can made in job settings
+
 = 1.0.8 =
 * fix temp backup file not deleted if no destination folder
 * some folder fixes

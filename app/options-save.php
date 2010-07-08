@@ -65,6 +65,14 @@ case 'savecfg': //Save config form Setings page
 	$cfg['maxlogs']=abs((int)$_POST['maxlogs']);
 	$cfg['dirlogs']=trailingslashit(str_replace('//','/',str_replace('\\','/',stripslashes(trim($_POST['dirlogs'])))));
 	$cfg['dirtemp']=trailingslashit(str_replace('//','/',str_replace('\\','/',stripslashes(trim($_POST['dirtemp'])))));
+	//set def. folders
+	if (empty($cfg['dirtemp']) or $cfg['dirtemp']=='/')
+		$cfg['dirtemp']=str_replace('\\','/',trailingslashit(WP_CONTENT_DIR)).'uploads/';
+	if (empty($cfg['dirlogs']) or $cfg['dirlogs']=='/') {
+			$rand = substr( md5( md5( SECURE_AUTH_KEY ) ), -5 );
+			$cfg['dirlogs']=str_replace('\\','/',trailingslashit(WP_CONTENT_DIR)).'backwpup-'.$rand.'-logs/';
+	}
+
 	if (update_option('backwpup',$cfg))
 		$backwpup_message=__('Settings saved', 'backwpup');
 	$_REQUEST['action']='settings';
@@ -136,6 +144,7 @@ case 'saveeditjob': //Save Job settings
 	$jobs[$jobid]['mailaddresslog']=sanitize_email($_POST['mailaddresslog']);
 	$jobs[$jobid]['mailerroronly']= $_POST['mailerroronly']==1 ? true : false;	
 	$jobs[$jobid]['dbexclude']=$_POST['dbexclude'];
+	$jobs[$jobid]['dbshortinsert']=$_POST['dbshortinsert']==1 ? true : false;
 	$jobs[$jobid]['maintenance']= $_POST['maintenance']==1 ? true : false;	
 	$jobs[$jobid]['fileexclude']=str_replace('//','/',str_replace('\\','/',stripslashes(trim($_POST['fileexclude']))));
 	$jobs[$jobid]['dirinclude']=str_replace('//','/',str_replace('\\','/',stripslashes(trim($_POST['dirinclude']))));
@@ -161,6 +170,14 @@ case 'saveeditjob': //Save Job settings
 	$jobs[$jobid]['mailaddress']=sanitize_email($_POST['mailaddress']);
 	$jobs[$jobid]['awsmaxbackups']=abs((int)$_POST['awsmaxbackups']);
 
+	if (!empty($_POST['newawsBucket']) and !empty($_POST['awsAccessKey']) and !empty($_POST['awsSecretKey'])) { //create new s3 bucket if needed
+		if (!class_exists('S3')) 
+			require_once('libs/S3.php');
+		$s3 = new S3($_POST['awsAccessKey'], $_POST['awsSecretKey'], false);
+		@$s3->putBucket($_POST['newawsBucket'], S3::ACL_PRIVATE, $_POST['awsRegion']);
+		$jobs[$jobid]['awsBucket']=$_POST['newawsBucket'];
+	}
+	
 	//save chages
 	update_option('backwpup_jobs',$jobs);
 	

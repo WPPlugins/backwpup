@@ -109,13 +109,216 @@ if ( !defined('ABSPATH') )
 		delete_option('backwpup');
 		delete_option('backwpup_jobs');
 	}
+
+	//Checking,upgrade and default job setting
+	function backwpup_check_job_vars($jobsettings) {
+		global $wpdb;
+		//check job type
+		if (!isset($jobsettings['type']) or !is_string($jobsettings['type']))
+			$jobsettings['type']='DB+FILE';
+		$todo=explode('+',strtoupper($jobsettings['type']));
+		foreach($todo as $key => $value) {
+			if (!in_array($value,backwpup_backup_types()))
+				unset($todo[$key]);
+		}
+		$jobsettings['type']=implode('+',$todo);
+		if (empty($jobsettings['type']))
+			$jobsettings['type']='DB+FILE';
+		
+		if (empty($jobsettings['name']) or !is_string($jobsettings['name']))
+			$jobsettings['name']= __('New');
+		
+		if (!isset($jobsettings['activated']) or !is_bool($jobsettings['activated']))	
+			$jobsettings['activated']=false;
+		
+		if (!isset($jobsettings['scheduletime']) or !is_numeric($jobsettings['scheduletime']))
+			$jobsettings['scheduletime']=current_time('timestamp');
+		
+		if (!isset($jobsettings['scheduleintervaltype']) or !is_int($jobsettings['scheduleintervaltype']))			
+			$jobsettings['scheduleintervaltype']=3600;
+		if ($jobsettings['scheduleintervaltype']!=60 and $jobsettings['scheduleintervaltype']!=3600 and $jobsettings['scheduleintervaltype']!=86400)
+			$jobsettings['scheduleintervaltype']=3600;
+			
+		if (!isset($jobsettings['scheduleintervalteimes']) or !is_int($jobsettings['scheduleintervalteimes']) or ($jobsettings['scheduleintervalteimes']<1 and $jobsettings['scheduleintervalteimes']>100))
+			$jobsettings['scheduleintervalteimes']=1;
+		
+		$jobsettings['scheduleinterval']=$jobsettings['scheduleintervaltype']*$jobsettings['scheduleintervalteimes'];
+		
+		if (!is_string($jobsettings['mailaddresslog']) or false === $pos=strpos($jobsettings['mailaddresslog'],'@') or false === strpos($jobsettings['mailaddresslog'],'.',$pos))
+			$jobsettings['mailaddresslog']=get_option('admin_email');
+		
+		if (!isset($jobsettings['mailerroronly']) or !is_bool($jobsettings['mailerroronly']))
+			$jobsettings['mailerroronly']=true;
+			
+		if (!isset($jobsettings['dbexclude']) or !is_array($jobsettings['dbexclude'])) {
+			$jobsettings['dbexclude']=array();
+			$tables=$wpdb->get_col('SHOW TABLES FROM `'.DB_NAME.'`');
+			foreach ($tables as $table) {
+				if (substr($table,0,strlen($wpdb->prefix))!=$wpdb->prefix)
+					$jobsettings['dbexclude'][]=$table;
+			}		
+		}
+		$tables=$wpdb->get_col('SHOW TABLES FROM `'.DB_NAME.'`');
+		foreach($jobsettings['dbexclude'] as $key => $value) {
+			if (empty($jobsettings['dbexclude'][$key]) or !in_array($value,$tables))
+				unset($jobsettings['dbexclude'][$key]);
+		}
+		sort($jobsettings['dbexclude']);
+		
+		if (!isset($jobsettings['dbshortinsert']) or !is_bool($jobsettings['dbshortinsert']))
+			$jobsettings['dbshortinsert']=false;
+		
+		if (!isset($jobsettings['maintenance']) or !is_bool($jobsettings['maintenance']))
+			$jobsettings['maintenance']=false;
+		
+		if (!isset($jobsettings['fileexclude']) or !is_string($jobsettings['fileexclude']))
+			$jobsettings['fileexclude']='';
+		$fileexclude=explode(',',$jobsettings['fileexclude']);
+		foreach($fileexclude as $key => $value) {
+			$fileexclude[$key]=str_replace('//','/',str_replace('\\','/',trim($value)));
+			if (empty($fileexclude[$key]))
+				unset($fileexclude[$key]);
+		}
+		sort($fileexclude);
+		$jobsettings['fileexclude']=implode(',',$fileexclude);	
+		
+		if (!isset($jobsettings['dirinclude']) or !is_string($jobsettings['dirinclude']))
+			$jobsettings['dirinclude']='';
+		$dirinclude=explode(',',$jobsettings['dirinclude']);
+		foreach($dirinclude as $key => $value) {
+			$dirinclude[$key]=str_replace('//','/',str_replace('\\','/',trim($value)));
+			if (empty($dirinclude[$key]) or !is_dir($dirinclude[$key]))
+				unset($dirinclude[$key]);
+		}
+		sort($dirinclude);
+		$jobsettings['dirinclude']=implode(',',$dirinclude);		
+
+		if (!isset($jobsettings['backuproot']) or !is_bool($jobsettings['backuproot']))
+			$jobsettings['backuproot']=true;
+		
+		if (!isset($jobsettings['backupcontent']) or !is_bool($jobsettings['backupcontent']))
+			$jobsettings['backupcontent']=true;
+		
+		if (!isset($jobsettings['backupplugins']) or !is_bool($jobsettings['backupplugins']))
+			$jobsettings['backupplugins']=true;
+		
+		if (!isset($jobsettings['backupthemes']) or !is_bool($jobsettings['backupthemes']))
+			$jobsettings['backupthemes']=true;
+
+		if (!isset($jobsettings['backupuploads']) or !is_bool($jobsettings['backupuploads']))
+			$jobsettings['backupuploads']=true;
+
+		if (!isset($jobsettings['backuprootexcludedirs']) or !is_array($jobsettings['backuprootexcludedirs']))
+			$jobsettings['backuprootexcludedirs']=array();
+		foreach($jobsettings['backuprootexcludedirs'] as $key => $value) {
+			$jobsettings['backuprootexcludedirs'][$key]=str_replace('//','/',str_replace('\\','/',trim($value)));
+			if (empty($jobsettings['backuprootexcludedirs'][$key]) or $jobsettings['backuprootexcludedirs'][$key]=='/' or !is_dir($jobsettings['backuprootexcludedirs'][$key]))
+				unset($jobsettings['backuprootexcludedirs'][$key]);
+		}
+		sort($jobsettings['backuprootexcludedirs']);
+
+		if (!isset($jobsettings['backupcontentexcludedirs']) or !is_array($jobsettings['backupcontentexcludedirs']))
+			$jobsettings['backupcontentexcludedirs']=array();
+		foreach($jobsettings['backupcontentexcludedirs'] as $key => $value) {
+			$jobsettings['backupcontentexcludedirs'][$key]=str_replace('//','/',str_replace('\\','/',trim($value)));
+			if (empty($jobsettings['backupcontentexcludedirs'][$key]) or $jobsettings['backupcontentexcludedirs'][$key]=='/' or !is_dir($jobsettings['backupcontentexcludedirs'][$key]))
+				unset($jobsettings['backupcontentexcludedirs'][$key]);
+		}
+		sort($jobsettings['backupcontentexcludedirs']);
+
+		if (!isset($jobsettings['backuppluginsexcludedirs']) or !is_array($jobsettings['backuppluginsexcludedirs']))
+			$jobsettings['backuppluginsexcludedirs']=array();
+		foreach($jobsettings['backuppluginsexcludedirs'] as $key => $value) {
+			$jobsettings['backuppluginsexcludedirs'][$key]=str_replace('//','/',str_replace('\\','/',trim($value)));
+			if (empty($jobsettings['backuppluginsexcludedirs'][$key]) or $jobsettings['backuppluginsexcludedirs'][$key]=='/' or !is_dir($jobsettings['backuppluginsexcludedirs'][$key]))
+				unset($jobsettings['backuppluginsexcludedirs'][$key]);
+		}
+		sort($jobsettings['backuppluginsexcludedirs']);
+
+		if (!isset($jobsettings['backupthemesexcludedirs']) or !is_array($jobsettings['backupthemesexcludedirs']))
+			$jobsettings['backupthemesexcludedirs']=array();
+		foreach($jobsettings['backupthemesexcludedirs'] as $key => $value) {
+			$jobsettings['backupthemesexcludedirs'][$key]=str_replace('//','/',str_replace('\\','/',trim($value)));
+			if (empty($jobsettings['backupthemesexcludedirs'][$key]) or $jobsettings['backupthemesexcludedirs'][$key]=='/' or !is_dir($jobsettings['backupthemesexcludedirs'][$key]))
+				unset($jobsettings['backupthemesexcludedirs'][$key]);
+		}
+		sort($jobsettings['backupthemesexcludedirs']);
+
+		if (!isset($jobsettings['backupuploadsexcludedirs']) or !is_array($jobsettings['backupuploadsexcludedirs']))
+			$jobsettings['backupuploadsexcludedirs']=array();
+		foreach($jobsettings['backupuploadsexcludedirs'] as $key => $value) {
+			$jobsettings['backupuploadsexcludedirs'][$key]=str_replace('//','/',str_replace('\\','/',trim($value)));
+			if (empty($jobsettings['backupuploadsexcludedirs'][$key]) or $jobsettings['backupuploadsexcludedirs'][$key]=='/' or !is_dir($jobsettings['backupuploadsexcludedirs'][$key]))
+				unset($jobsettings['backupuploadsexcludedirs'][$key]);
+		}
+		sort($jobsettings['backupuploadsexcludedirs']);
+		
+		$fileformarts=array('.zip','.tar.gz','tar.bz2','.tar');
+		if (!isset($jobsettings['fileformart']) or !in_array($jobsettings['fileformart'],$fileformarts))
+			$jobsettings['fileformart']='.zip';
+		
+		if (!isset($jobsettings['mailefilesize']) or !is_float($jobsettings['mailefilesize']))
+			$jobsettings['mailefilesize']=0;
+		
+		if (!isset($jobsettings['backupdir']) or (!is_dir($jobsettings['backupdir']) and !empty($jobsettings['backupdir']))) {
+			$rand = substr( md5( md5( SECURE_AUTH_KEY ) ), -5 );
+			$jobsettings['backupdir']=str_replace('\\','/',trailingslashit(WP_CONTENT_DIR)).'backwpup-'.$rand.'/';		
+		}
+		$jobsettings['backupdir']=trailingslashit(str_replace('//','/',str_replace('\\','/',trim($jobsettings['backupdir']))));
+		if ($jobsettings['backupdir']=='/')
+			$jobsettings['backupdir']='';
+		
+		if (!isset($jobsettings['maxbackups']) or !is_int($jobsettings['maxbackups']))
+			$jobsettings['maxbackups']=0;
+			
+		if (!isset($jobsettings['ftphost']) or !is_string($jobsettings['ftphost']))
+			$jobsettings['ftphost']='';
+		
+		if (!isset($jobsettings['ftpuser']) or !is_string($jobsettings['ftpuser']))	
+			$jobsettings['ftpuser']='';
+		
+		if (!isset($jobsettings['ftppass']) or !is_string($jobsettings['ftppass']))
+			$jobsettings['ftppass']='';
+
+		if (!isset($jobsettings['ftpdir']) or !is_string($jobsettings['ftpdir']) or $jobsettings['ftpdir']=='/')		
+			$jobsettings['ftpdir']='';
+		$jobsettings['ftpdir']=trailingslashit(str_replace('//','/',str_replace('\\','/',trim($jobsettings['ftpdir']))));
+		if (substr($jobsettings['ftpdir'],0,1)=='/')
+			$jobsettings['ftpdir']=substr($jobsettings['ftpdir'],1);
+		
+		if (!isset($jobsettings['ftpmaxbackups']) or !is_int($jobsettings['ftpmaxbackups']))
+			$jobsettings['ftpmaxbackups']=0;
+		
+		if (!isset($jobsettings['awsAccessKey']) or !is_string($jobsettings['awsAccessKey']))
+			$jobsettings['awsAccessKey']='';
+			
+		if (!isset($jobsettings['awsSecretKey']) or !is_string($jobsettings['awsSecretKey']))
+			$jobsettings['awsSecretKey']='';
+		
+		if (!isset($jobsettings['awsSSL']) or !is_bool($jobsettings['awsSSL']))
+			$jobsettings['awsSSL']=true;
+		
+		if (!isset($jobsettings['awsBucket']) or !is_string($jobsettings['awsBucket']))
+			$jobsettings['awsBucket']='';
+		
+		if (!isset($jobsettings['awsdir']) or !is_string($jobsettings['awsdir']) or $jobsettings['awsdir']=='/')		
+			$jobsettings['awsdir']='';
+		$jobsettings['awsdir']=trailingslashit(str_replace('//','/',str_replace('\\','/',trim($jobsettings['awsdir']))));
+		if (substr($jobsettings['awsdir'],0,1)=='/')
+			$jobsettings['awsdir']=substr($jobsettings['awsdir'],1);
+		
+		if (!isset($jobsettings['awsmaxbackups']) or !is_int($jobsettings['awsmaxbackups']))
+			$jobsettings['awsmaxbackups']=0;		
+		
+		if (!is_string($jobsettings['mailaddress']) or false === $pos=strpos($jobsettings['mailaddress'],'@') or false === strpos($jobsettings['mailaddress'],'.',$pos))
+			$jobsettings['mailaddress']='';
+
+		return $jobsettings;
+	}
+
 	
 	//On Plugin activate
 	function backwpup_plugin_activate() {
-		//delete old log table
-		global $wpdb;
-		$wpdb->backwpup_logs = $wpdb->prefix.'backwpup_logs';
-		$wpdb->query("DROP TABLE IF EXISTS ".$wpdb->backwpup_logs);
 		//add cron jobs
 		$jobs=get_option('backwpup_jobs');
 		if (is_array($jobs)) { 
@@ -131,11 +334,10 @@ if ( !defined('ABSPATH') )
 	    if (empty($cfg['mailsndname'])) $cfg['mailsndname']='BackWPup '.get_bloginfo( 'name' );
 	    if (empty($cfg['mailmethod'])) $cfg['mailmethod']='mail';
 		if (empty($cfg['mailsendmail'])) $cfg['mailsendmail']=substr(ini_get('sendmail_path'),0,strpos(ini_get('sendmail_path'),' -'));
-		if (empty($cfg['memorylimit'])) $cfg['memorylimit']='128M';
 		if (empty($cfg['maxlogs'])) $cfg['maxlogs']=0;
 		if (empty($cfg['dirtemp'])) {
 			$rand = substr( md5( md5( SECURE_AUTH_KEY ) ), -5 );
-			$cfg['dirtemp']=str_replace('\\','/',trailingslashit(WP_CONTENT_DIR)).'uploads/';
+			$cfg['dirtemp']=backwpup_get_upload_dir();
 		}
 		if (empty($cfg['dirlogs'])) {
 			$rand = substr( md5( md5( SECURE_AUTH_KEY ) ), -5 );
@@ -198,8 +400,8 @@ if ( !defined('ABSPATH') )
 		if (empty($jobid)) 
 			return false;
 		require_once('backwpup_dojob.php');
-		$dojob= new backwpup_dojob($jobid);
-		unset($dojob);
+		$backwpup_dojob= new backwpup_dojob($jobid);
+		unset($backwpup_dojob);
 		return $backwpup_logfile;
 	}
 	
@@ -347,7 +549,6 @@ if ( !defined('ABSPATH') )
 		echo "<meta http-equiv=\"cache-control\" content=\"no-cache\" />\n";
 	}
 	
-	
 	function backwpup_send_no_cache_header() {
 		header("Expires: 0");
 		header("Cache-Control: no-cache, must-revalidate");
@@ -355,18 +556,75 @@ if ( !defined('ABSPATH') )
 		header("Cache-Control: post-check=0, pre-check=0");
 	}
 
-
-	function backwpup_get_aws_buckets() {
-		require_once('libs/s3.php');
-		if (empty($_POST['awsAccessKey'])) {
+	function backwpup_get_upload_dir() {
+		global $switched;
+		$upload_path = get_option( 'upload_path' );
+		$upload_path = trim($upload_path);
+		$main_override = defined( 'MULTISITE' ) && is_main_site();
+		if ( empty($upload_path) ) {
+			$dir = WP_CONTENT_DIR . '/uploads';
+		} else {
+			$dir = $upload_path;
+			if ( 'wp-content/uploads' == $upload_path ) {
+				$dir = WP_CONTENT_DIR . '/uploads';
+			} elseif ( 0 !== strpos($dir, ABSPATH) ) {
+				// $dir is absolute, $upload_path is (maybe) relative to ABSPATH
+				$dir = path_join( ABSPATH, $dir );
+			}
+		}	
+		if ( defined('UPLOADS') && !$main_override && ( !isset( $switched ) || $switched === false ) ) {
+			$dir = ABSPATH . UPLOADS;
+		}
+		if ( is_multisite() && !$main_override && ( !isset( $switched ) || $switched === false ) ) {
+			if ( defined( 'BLOGUPLOADDIR' ) )
+				$dir = untrailingslashit(BLOGUPLOADDIR);
+		}	
+		return str_replace('\\','/',trailingslashit($dir));
+	}
+	
+	function backwpup_get_exclude_wp_dirs($folder) {
+		$folder=trailingslashit(str_replace('\\','/',$folder));
+		$excludedir=array();
+		if (false !== stripos(trailingslashit(str_replace('\\','/',ABSPATH)),$folder) and trailingslashit(str_replace('\\','/',ABSPATH))!=$folder)
+			$excludedir[]=trailingslashit(str_replace('\\','/',ABSPATH));
+		if (false !== stripos(trailingslashit(str_replace('\\','/',WP_CONTENT_DIR)),$folder) and trailingslashit(str_replace('\\','/',WP_CONTENT_DIR))!=$folder)
+			$excludedir[]=trailingslashit(str_replace('\\','/',WP_CONTENT_DIR));
+		if (false !== stripos(trailingslashit(str_replace('\\','/',WP_PLUGIN_DIR)),$folder) and trailingslashit(str_replace('\\','/',WP_PLUGIN_DIR))!=$folder)
+			$excludedir[]=trailingslashit(str_replace('\\','/',WP_PLUGIN_DIR));
+		if (false !== stripos(str_replace('\\','/',trailingslashit(WP_CONTENT_DIR).'themes/'),$folder) and str_replace('\\','/',trailingslashit(WP_CONTENT_DIR).'themes/')!=$folder)
+			$excludedir[]=str_replace('\\','/',trailingslashit(WP_CONTENT_DIR).'themes/');
+		if (false !== stripos(backwpup_get_upload_dir(),$folder) and backwpup_get_upload_dir()!=$folder)
+			$excludedir[]=backwpup_get_upload_dir();
+		//Exclude Backup dirs
+		$jobs=get_option('backwpup_jobs');
+		foreach($jobs as $jobsvale) { 
+			if (!empty($jobsvale['backupdir']) and $jobsvale['backupdir']!='/')
+				$excludedir[]=trailingslashit(str_replace('\\','/',$jobsvale['backupdir']));
+		}
+		return $excludedir;
+	}
+		
+    //ajax/normal get buckests select box
+	function backwpup_get_aws_buckets($args='') {
+		if (is_array($args)) {
+			extract($args);
+			$ajax=false;
+		} else {
+			$awsAccessKey=$_POST['awsAccessKey'];
+			$awsSecretKey=$_POST['awsSecretKey'];
+			$selected=$_POST['selected'];
+			$ajax=true;
+		}
+		require_once(plugin_dir_path(__FILE__).'libs/s3.php');
+		if (empty($awsAccessKey)) {
 			echo '<span id="awsBucket" style="color:red;">'.__('Missing Access Key ID!','backwpup').'</span>';
 			die();
 		}
-		if (empty($_POST['awsSecretKey'])) {
+		if (empty($awsSecretKey)) {
 			echo '<span id="awsBucket" style="color:red;">'.__('Missing Secret Access Key!','backwpup').'</span>';
 			die();
 		}			
-		$s3 = new S3($_POST['awsAccessKey'], $_POST['awsSecretKey'], false);
+		$s3 = new S3($awsAccessKey, $awsSecretKey, false);
 		$buckets=@$s3->listBuckets();
 		if (!is_array($buckets)) {
 			echo '<span id="awsBucket" style="color:red;">'.__('No Buckets found! Or wrong Keys!','backwpup').'</span>';
@@ -374,10 +632,11 @@ if ( !defined('ABSPATH') )
 		}	
 		echo '<select name="awsBucket" id="awsBucket">';
 		foreach ($buckets as $bucket) {
-			echo "<option ".selected(strtolower($_POST['selected']),strtolower($bucket),false).">".$bucket."</option>";
+			echo "<option ".selected(strtolower($selected),strtolower($bucket),false).">".$bucket."</option>";
 		}
 		echo '</select>';
-		die();
+		if ($ajax)
+			die();
 	}
 	
 	// add all action and so on only if plugin loaded.

@@ -4,7 +4,7 @@ Donate link: https://www.paypal.com/cgi-bin/webscr?cmd=_donations&business=danie
 Tags: backup, admin, file, Database, mysql, cron, ftp, S3, export
 Requires at least: 2.8
 Tested up to: 3.0.0
-Stable tag: 1.0.9
+Stable tag: 1.1.0
 
 Backup and more of your WordPress Blog Database and Files
 
@@ -35,7 +35,7 @@ I can give no WARRANTY to any backups...
 
 == Frequently Asked Questions ==
 = Requires =
-* PHP 5
+* PHP 5.0.0
 * Wordpress 2.8
 * curl (for Amazon S3 Support)
 * gzip (for PCLZIP and gzip archives)
@@ -81,6 +81,19 @@ Pleace mail only littele archives
 1. Job Page
 
 == Changelog ==
+= 1.1.0 =
+* added fuction to check/update job settings
+* added no ajax bucket list to job page
+* changed error handling a bit and remove PHP errors that can't handeld
+* fixed problem with not compiled --enable-memory-limit in php
+* removed setting for memory limit use WP filter and default now (256M)
+* now a time limit of 5 mins is set again for job execution but it will be resettet on every message. (prevent never ending jobs.)
+* added a shutdown function if __destruct not called for job
+* added more flexible Backup file selection
+
+= 1.0.10 =
+* fix  "Undefined index: dbshortinsert"
+
 = 1.0.9 =
 * change s3 class to hide warnigs
 * add option to make MySQL INSERTs shorter (smaler dump file size.)

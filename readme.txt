@@ -1,10 +1,10 @@
 === BackWPup ===
 Contributors: danielhuesken, zlli
 Donate link: https://www.paypal.com/cgi-bin/webscr?cmd=_donations&business=daniel%40huesken-net%2ede&item_name=Daniel%20Huesken%20Plugin%20Donation&item_number=BackWPup&no_shipping=0&no_note=1&tax=0&currency_code=EUR&lc=DE&bn=PP%2dDonationsBF&charset=UTF%2d8
-Tags: backup, admin, file, Database, mysql, cron, ftp, S3, export, xml, Rackspase, cloud, webdav
+Tags: backup, admin, file, Database, mysql, cron, ftp, S3, export, xml, Rackspase, cloud, webdav, dropbox
 Requires at least: 2.8
 Tested up to: 3.1.0
-Stable tag: 1.5.0
+Stable tag: 1.5.1
 
 Backup and more of your WordPress Blog Database and Files
 
@@ -98,6 +98,10 @@ Destinations are:
 1. Job Page
 
 == Changelog ==
+= 1.5.1 =
+* changed user capability from '10' to 'export'
+* Updatet AWS SDK to ver.1.2.5 for Amazon S3
+
 = 1.5.0 =
 * use AWS SDK ver.1.2.4 now for Amazon S3
 * Update rackspase cloud files to ver.1.7.6

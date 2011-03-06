@@ -256,8 +256,7 @@ function backwpup_check_job_vars($jobsettings,$jobid='') {
 
 	if (!isset($jobsettings['rscmaxbackups']) or !is_int($jobsettings['rscmaxbackups']))
 		$jobsettings['rscmaxbackups']=0;
-
-		
+	
 	if (!isset($jobsettings['dropemail']) or !is_string($jobsettings['dropemail']))
 		$jobsettings['dropemail']='';
 
@@ -268,7 +267,10 @@ function backwpup_check_job_vars($jobsettings,$jobid='') {
 		$jobsettings['dropedir']='';
 	$jobsettings['dropedir']=trailingslashit(str_replace('//','/',str_replace('\\','/',trim($jobsettings['dropedir']))));
 	if (substr($jobsettings['dropedir'],0,1)=='/')
-		$jobsettings['dropedir']=substr($jobsettings['dropedir'],1);			
+		$jobsettings['dropedir']=substr($jobsettings['dropedir'],1);
+	
+	if (!isset($jobsettings['dropemaxbackups']) or !is_int($jobsettings['dropemaxbackups']))
+		$jobsettings['dropemaxbackups']=0;	
 		
 	if (!is_string($jobsettings['mailaddress']) or false === $pos=strpos($jobsettings['mailaddress'],'@') or false === strpos($jobsettings['mailaddress'],'.',$pos))
 		$jobsettings['mailaddress']='';
@@ -292,6 +294,8 @@ function backwpup_get_backup_files($onlyjobid='') {
 			require_once(dirname(__FILE__).'/libs/aws/sdk.class.php');
 		if (!class_exists('CF_Authentication'))
 			require_once(dirname(__FILE__).'/libs/rackspace/cloudfiles.php');
+		if (!class_exists('Dropbox'))
+			require_once(dirname(__FILE__).'/libs/dropbox.php');
 	}
 
 	foreach ($jobs as $jobid => $jobvalue) { //go job by job
@@ -323,72 +327,107 @@ function backwpup_get_backup_files($onlyjobid='') {
 				$donefolders[]=$jobvalue['backupdir'];
 			}
 		}
+		//Get files/filinfo from Dropbox
+		if (class_exists('Dropbox') and in_array('DROPBOX',$dests) and !in_array($jobvalue['dropemail'].'|'.$jobvalue['dropepass'].'|'.$jobvalue['dropedir'],$donefolders)) {
+			if (!empty($jobvalue['dropemail']) and !empty($jobvalue['dropepass'])) {
+				try {
+					$dropbox = new Dropbox(BACKWPUP_DROPBOX_APP_KEY, BACKWPUP_DROPBOX_APP_SECRET);
+					$dropbox->token($jobvalue['dropemail'], base64_decode($jobvalue['dropepass']));
+					$contents = $dropbox->metadata($jobvalue['dropedir']);
+					if (is_array($contents)) {
+						foreach ($contents['contents'] as $object) {
+							if ($object['is_dir']!=true and (strtolower(substr($object['path'],-4))=='.zip' or strtolower(substr($object['path'],-4))=='.tar'  or strtolower(substr($object['path'],-7))=='.tar.gz'  or strtolower(substr($$object['path'],-8))=='.tar.bz2')) {
+								$files[$filecounter]['type']='DROPBOX';
+								$files[$filecounter]['jobid']=$jobid;
+								$files[$filecounter]['file']=$object['path'];
+								$files[$filecounter]['filename']=basename($object['path']);
+								$files[$filecounter]['downloadurl']='admin.php?page=BackWPup&subpage=backups&action=downloaddropbox&file='.$object['path'].'&jobid='.$jobid;
+								$files[$filecounter]['filesize']=$object['bytes'];
+								$files[$filecounter]['time']=strtotime($object['modified']);
+								$filecounter++;
+							}
+						}
+					}
+					$donefolders[]=$jobvalue['dropemail'].'|'.$jobvalue['dropepass'].'|'.$jobvalue['dropedir'];
+				} catch (Exception $e) {
+				}
+			}
+		}
 		//Get files/filinfo from S3
 		if (class_exists('AmazonS3') and in_array('S3',$dests) and !in_array($jobvalue['awsAccessKey'].'|'.$jobvalue['awsBucket'].'|'.$jobvalue['awsdir'],$donefolders)) {
 			if (!empty($jobvalue['awsAccessKey']) and !empty($jobvalue['awsSecretKey']) and !empty($jobvalue['awsBucket'])) {
-				$s3 = new AmazonS3($jobvalue['awsAccessKey'], $jobvalue['awsSecretKey']);
-				if (($contents = $s3->list_objects($jobvalue['awsBucket'],array('prefix'=>$jobvalue['awsdir']))) !== false) {
-					foreach ($contents->body->Contents as $object) {
-						if (strtolower(substr($object->Key,-4))=='.zip' or strtolower(substr($object->Key,-4))=='.tar'  or strtolower(substr($object->Key,-7))=='.tar.gz'  or strtolower(substr($object->Key,-8))=='.tar.bz2') {
-							$files[$filecounter]['type']='S3';
-							$files[$filecounter]['jobid']=$jobid;
-							$files[$filecounter]['file']=(string)$object->Key;
-							$files[$filecounter]['filename']=basename($object->Key);
-							$files[$filecounter]['downloadurl']='admin.php?page=BackWPup&subpage=backups&action=downloads3&file='.$object->Key.'&jobid='.$jobid;
-							$files[$filecounter]['filesize']=(string)$object->Size;
-							$files[$filecounter]['time']=strtotime($object->LastModified);
-							$filecounter++;
+				try {
+					$s3 = new AmazonS3($jobvalue['awsAccessKey'], $jobvalue['awsSecretKey']);
+					if (($contents = $s3->list_objects($jobvalue['awsBucket'],array('prefix'=>$jobvalue['awsdir']))) !== false) {
+						foreach ($contents->body->Contents as $object) {
+							if (strtolower(substr($object->Key,-4))=='.zip' or strtolower(substr($object->Key,-4))=='.tar'  or strtolower(substr($object->Key,-7))=='.tar.gz'  or strtolower(substr($object->Key,-8))=='.tar.bz2') {
+								$files[$filecounter]['type']='S3';
+								$files[$filecounter]['jobid']=$jobid;
+								$files[$filecounter]['file']=(string)$object->Key;
+								$files[$filecounter]['filename']=basename($object->Key);
+								$files[$filecounter]['downloadurl']='admin.php?page=BackWPup&subpage=backups&action=downloads3&file='.$object->Key.'&jobid='.$jobid;
+								$files[$filecounter]['filesize']=(string)$object->Size;
+								$files[$filecounter]['time']=strtotime($object->LastModified);
+								$filecounter++;
+							}
 						}
 					}
+					$donefolders[]=$jobvalue['awsAccessKey'].'|'.$jobvalue['awsBucket'].'|'.$jobvalue['awsdir'];
+				} catch (Exception $e) {
 				}
-				$donefolders[]=$jobvalue['awsAccessKey'].'|'.$jobvalue['awsBucket'].'|'.$jobvalue['awsdir'];
 			}
 		}
 		//Get files/filinfo from Microsoft Azure
 		if (class_exists('Microsoft_WindowsAzure_Storage_Blob') and in_array('MSAZURE',$dests) and !in_array($jobvalue['msazureAccName'].'|'.$jobvalue['msazureKey'].'|'.$jobvalue['msazureContainer'].'|'.$jobvalue['msazuredir'],$donefolders)) {
 			if (!empty($jobvalue['msazureHost']) and !empty($jobvalue['msazureAccName']) and !empty($jobvalue['msazureKey']) and !empty($jobvalue['msazureContainer'])) {
-				$storageClient = new Microsoft_WindowsAzure_Storage_Blob($jobvalue['msazureHost'],$jobvalue['msazureAccName'],$jobvalue['msazureKey']);
-				$blobs = $storageClient->listBlobs($jobvalue['msazureContainer'],$jobvalue['msazuredir']);
-				if (is_array($blobs)) {
-					foreach ($blobs as $blob) {
-						if (strtolower(substr($blob->Name,-4))=='.zip' or strtolower(substr($blob->Name,-4))=='.tar'  or strtolower(substr($blob->Name,-7))=='.tar.gz'  or strtolower(substr($blob->Name,-8))=='.tar.bz2') {
-							$files[$filecounter]['type']='MSAZURE';
-							$files[$filecounter]['jobid']=$jobid;
-							$files[$filecounter]['file']=$blob->Name;
-							$files[$filecounter]['filename']=basename($blob->Name);
-							$files[$filecounter]['downloadurl']='admin.php?page=BackWPup&subpage=backups&action=downloadmsazure&file='.$blob->Name.'&jobid='.$jobid;
-							$files[$filecounter]['filesize']=$blob->size;
-							$files[$filecounter]['time']=strtotime($blob->lastmodified);
-							$filecounter++;
+				try {
+					$storageClient = new Microsoft_WindowsAzure_Storage_Blob($jobvalue['msazureHost'],$jobvalue['msazureAccName'],$jobvalue['msazureKey']);
+					$blobs = $storageClient->listBlobs($jobvalue['msazureContainer'],$jobvalue['msazuredir']);
+					if (is_array($blobs)) {
+						foreach ($blobs as $blob) {
+							if (strtolower(substr($blob->Name,-4))=='.zip' or strtolower(substr($blob->Name,-4))=='.tar'  or strtolower(substr($blob->Name,-7))=='.tar.gz'  or strtolower(substr($blob->Name,-8))=='.tar.bz2') {
+								$files[$filecounter]['type']='MSAZURE';
+								$files[$filecounter]['jobid']=$jobid;
+								$files[$filecounter]['file']=$blob->Name;
+								$files[$filecounter]['filename']=basename($blob->Name);
+								$files[$filecounter]['downloadurl']='admin.php?page=BackWPup&subpage=backups&action=downloadmsazure&file='.$blob->Name.'&jobid='.$jobid;
+								$files[$filecounter]['filesize']=$blob->size;
+								$files[$filecounter]['time']=strtotime($blob->lastmodified);
+								$filecounter++;
+							}
 						}
 					}
+					$donefolders[]=$jobvalue['msazureAccName'].'|'.$jobvalue['msazureKey'].'|'.$jobvalue['msazureContainer'].'|'.$jobvalue['msazuredir'];		
+				} catch (Exception $e) {
 				}
-				$donefolders[]=$jobvalue['msazureAccName'].'|'.$jobvalue['msazureKey'].'|'.$jobvalue['msazureContainer'].'|'.$jobvalue['msazuredir'];
 			}
 		}		
 		//Get files/filinfo from RSC
 		if (class_exists('CF_Authentication') and in_array('RSC',$dests) and !in_array($jobvalue['rscUsername'].'|'.$jobvalue['rscContainer'].'|'.$jobvalue['rscdir'],$donefolders)) {
 			if (!empty($jobvalue['rscUsername']) and !empty($jobvalue['rscAPIKey']) and !empty($jobvalue['rscContainer'])) {
-				$auth = new CF_Authentication($jobvalue['rscUsername'], $jobvalue['rscAPIKey']);
-				$auth->ssl_use_cabundle();
-				if ($auth->authenticate()) {
-					$conn = new CF_Connection($auth);
-					$conn->ssl_use_cabundle();
-					$backwpupcontainer = $conn->get_container($jobvalue['rscContainer']);
-					$contents = $backwpupcontainer->get_objects(0,NULL,NULL,$jobvalue['rscdir']);
-					foreach ($contents as $object) {
-						if (strtolower(substr($object->name,-4))=='.zip' or strtolower(substr($object->name,-4))=='.tar'  or strtolower(substr($object->name,-7))=='.tar.gz'  or strtolower(substr($object->name,-8))=='.tar.bz2') {
-							$files[$filecounter]['type']='RSC';
-							$files[$filecounter]['jobid']=$jobid;
-							$files[$filecounter]['file']=$object->name;
-							$files[$filecounter]['filename']=basename($object->name);
-							$files[$filecounter]['downloadurl']='admin.php?page=BackWPup&subpage=backups&action=downloadrsc&file='.$object->name.'&jobid='.$jobid;
-							$files[$filecounter]['filesize']=$object->content_length;
-							$files[$filecounter]['time']=$object->last_modified;
-							$filecounter++;
+				try {
+					$auth = new CF_Authentication($jobvalue['rscUsername'], $jobvalue['rscAPIKey']);
+					$auth->ssl_use_cabundle();
+					if ($auth->authenticate()) {
+						$conn = new CF_Connection($auth);
+						$conn->ssl_use_cabundle();
+						$backwpupcontainer = $conn->get_container($jobvalue['rscContainer']);
+						$contents = $backwpupcontainer->get_objects(0,NULL,NULL,$jobvalue['rscdir']);
+						foreach ($contents as $object) {
+							if (strtolower(substr($object->name,-4))=='.zip' or strtolower(substr($object->name,-4))=='.tar'  or strtolower(substr($object->name,-7))=='.tar.gz'  or strtolower(substr($object->name,-8))=='.tar.bz2') {
+								$files[$filecounter]['type']='RSC';
+								$files[$filecounter]['jobid']=$jobid;
+								$files[$filecounter]['file']=$object->name;
+								$files[$filecounter]['filename']=basename($object->name);
+								$files[$filecounter]['downloadurl']='admin.php?page=BackWPup&subpage=backups&action=downloadrsc&file='.$object->name.'&jobid='.$jobid;
+								$files[$filecounter]['filesize']=$object->content_length;
+								$files[$filecounter]['time']=$object->last_modified;
+								$filecounter++;
+							}
 						}
+						$donefolders[]=$jobvalue['rscUsername'].'|'.$jobvalue['rscContainer'].'|'.$jobvalue['rscdir'];
 					}
-					$donefolders[]=$jobvalue['rscUsername'].'|'.$jobvalue['rscContainer'].'|'.$jobvalue['rscdir'];
+				} catch (Exception $e) {
 				}
 			}
 		}

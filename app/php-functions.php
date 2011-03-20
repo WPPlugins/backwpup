@@ -99,14 +99,18 @@ function backwpup_options_load() {
 		return;
 	//Css for Admin Section
 	wp_enqueue_style('BackWpup',plugins_url('css/options.css',__FILE__),'',BACKWPUP_VERSION,'screen');
+	wp_enqueue_script('common');
+	wp_enqueue_script('wp-lists');
+	wp_enqueue_script('postbox');
 	wp_enqueue_script('BackWpupOptions',plugins_url('js/options.js',__FILE__),'',BACKWPUP_VERSION,true);
+
 	add_contextual_help($current_screen,
 		'<div class="metabox-prefs">'.
 		'<a href="http://wordpress.org/tags/backwpup" target="_blank">'.__('Support').'</a>'.
 		' | <a href="http://wordpress.org/extend/plugins/backwpup/faq/" target="_blank">' . __('FAQ') . '</a>'.
 		' | <a href="http://danielhuesken.de/portfolio/backwpup" target="_blank">' . __('Plugin Homepage', 'backwpup') . '</a>'.
 		' | <a href="http://wordpress.org/extend/plugins/backwpup" target="_blank">' . __('Plugin Home on WordPress.org', 'backwpup') . '</a>'.
-		' | <a href="https://www.paypal.com/cgi-bin/webscr?cmd=_donations&amp;business=daniel%40huesken-net%2ede&amp;item_name=Daniel%20Huesken%20Plugin%20Donation&amp;item_number=BackWPup&amp;no_shipping=0&amp;no_note=1&amp;tax=0&amp;currency_code=EUR&amp;lc=DE&amp;bn=PP%2dDonationsBF&amp;charset=UTF%2d8" target="_blank">' . __('Donate') . '</a>'.
+		' | <a href="https://www.paypal.com/cgi-bin/webscr?cmd=_donations&amp;business=daniel%40huesken-net%2ede&amp;item_name=Daniel%20Huesken%20Plugin%20Donation&amp;item_number=BackWPup&amp;no_shipping=0&amp;no_note=1&amp;tax=0&amp;bn=PP%2dDonationsBF&amp;charset=UTF%2d8" target="_blank">' . __('Donate') . '</a>'.
 		' | <script type="text/javascript">
 					var flattr_btn = \'compact\'
 					var flattr_url = \'http://danielhuesken.de/portfolio/backwpup/\'
@@ -117,7 +121,7 @@ function backwpup_options_load() {
 		__('Author:', 'backwpup').' <a href="http://danielhuesken.de" target="_blank">Daniel H&uuml;sken</a>'.
 		'</div>'
 	);
-	
+		
 	if ($_REQUEST['action2']!='-1' and !empty($_REQUEST['doaction2']))
 		$_REQUEST['action']=$_REQUEST['action2'];
 
@@ -133,7 +137,7 @@ function backwpup_options_load() {
 		$table->prepare_items();
 		break;
 	case 'edit':
-		if (!empty($_POST['submit'])) {
+		if (!empty($_POST['submit']) or !empty($_POST['dropboxauth'])) {
 			require_once(dirname(__FILE__).'/options-save.php');
 			$backwpup_message=backwpup_save_job();
 		}
@@ -710,14 +714,20 @@ function backwpup_env_checks() {
 		$message.=__('- PHP 5.2.0 or higher needed!','backwpup') . '<br />';
 		$checks=false;
 	}
+	if (!is_dir($cfg['dirlogs'])) { // create logs folder if it not exists
+		@mkdir($cfg['dirlogs'],0755,true);
+	}
 	if (!is_dir($cfg['dirlogs'])) { // check logs folder
-		$message.=__('- Logs Folder not exists (Try too create it on first Job run):','backwpup') . ' '.$cfg['dirlogs'].'<br />';
+		$message.=__('- Logs Folder not exists:','backwpup') . ' '.$cfg['dirlogs'].'<br />';
 	}
 	if (!is_writable($cfg['dirlogs'])) { // check logs folder
 		$message.=__('- Logs Folder not writeable:','backwpup') . ' '.$cfg['dirlogs'].'<br />';
 	}
+	if (!is_dir($cfg['dirtemp'])) { // create Temp folder if it not exists
+		@mkdir($cfg['dirtemp'],0755,true);
+	}
 	if (!is_dir($cfg['dirtemp'])) { // check Temp folder
-		$message.=__('- Temp Folder not exists (Try too create it on first Job run):','backwpup') . ' '.$cfg['dirtemp'].'<br />';
+		$message.=__('- Temp Folder not exists:','backwpup') . ' '.$cfg['dirtemp'].'<br />';
 	}
 	if (!is_writable($cfg['dirtemp'])) { // check Temp folder
 		$message.=__('- Temp Folder not writeable:','backwpup') . ' '.$cfg['dirtemp'].'<br />';

@@ -98,7 +98,6 @@ class backwpup_dojob {
 		//Set job start settings
 		$jobs[$this->jobid]['starttime']=current_time('timestamp'); //set start time for job
 		$jobs[$this->jobid]['logfile']=$this->logdir.$this->logfile;	   //Set current logfile
-		$jobs[$this->jobid]['cronnextrun']=backwpup_cron_next($jobs[$this->jobid]['cron']);  //set next run
 		$jobs[$this->jobid]['lastbackupdownloadurl']='';
 		$jobs[$this->jobid]['lastlogfile']=$this->logdir.$this->logfile;
 		$jobs[$this->jobid]['cronnextrun']=backwpup_cron_next($jobs[$this->jobid]['cron']);  //set next run

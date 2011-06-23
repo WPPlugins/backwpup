@@ -1,4 +1,33 @@
 <?PHP
+
+/**
+ * Dropbox class
+ *
+ * This source file can be used to communicate with DropBox (http://dropbox.com)
+ *
+ * The class is documented in the file itself. If you find any bugs help me out and report them. 
+ * If you report a bug, make sure you give me enough information (include your code).
+ *
+ *
+ *
+ * License
+ * Copyright (c), Daniel Huesken. All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+ * 3. The name of the author may not be used to endorse or promote products derived from this software without specific prior written permission.
+ *
+ * This software is provided by the author "as is" and any express or implied warranties, including, but not limited to, the implied warranties of merchantability and fitness for a particular purpose are disclaimed. In no event shall the author be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of the use of this software, even if advised of the possibility of such damage.
+ *
+ * @author		Daniel Huesken <daniel@huesken-net.de>
+ * @version		1.0.0
+ *
+ * @copyright	Copyright (c), Daniel Huesken. All rights reserved.
+ * @license		BSD License
+ */
+
 if (!class_exists('OAuthException'))
 	require_once(dirname(__FILE__).'/oauth.php');
 
@@ -40,7 +69,7 @@ class Dropbox {
 		if (!is_readable($file) or !is_file($file)){
 			throw new DropboxException("Error: File \"$file\" is not readable or doesn't exist.");
 		}
-		if (!filesize($file)>314572800){
+		if (filesize($file)>314572800){
 			throw new DropboxException("Error: File \"$file\" is to big max. 300 MB.");
 		}
 		$url = self::API_CONTENT_URL.self::API_VERSION_URL. 'files/' . $this->root . '/' . trim($path, '/');
@@ -59,7 +88,7 @@ class Dropbox {
 	
 	public function createAccount($firstName, $lastName, $email, $password){
 		$url = self::API_URL.self::API_VERSION_URL.'account';
-		return $this->request($url, array('first_name' => $firstName, 'last_name' => $lastName, 'email' => $email, 'password' => $password), 'GET', true);	
+		return $this->request($url, array('first_name' => $firstName, 'last_name' => $lastName, 'email' => $email, 'password' => $password), 'POST', true);	
 	}
 	
 	public function fileopsDelete($path){
@@ -92,7 +121,7 @@ class Dropbox {
 			return 'data:image/' . $format . ';base64,' . base64_encode( (isset($result['body'])) ? $result['body'] : (!is_array($result)) ? $result : '' );
 		}
 	}
-	
+
 	public function oAuthRequestToken() {
 		$req_req = OAuthRequest::from_consumer_and_token($this->OAuthConsumer, NULL, "GET", self::API_URL.self::API_VERSION_URL.'oauth/request_token');
 		$req_req->sign_request($this->OAuthSignatureMethod, $this->OAuthConsumer, NULL);
@@ -189,21 +218,27 @@ class Dropbox {
 		
 		/* Build cURL Request */
 		$ch = curl_init();
-		curl_setopt($ch, CURLOPT_URL, $dropoauthreq->to_url());
+		if ($method == 'POST') {
+			curl_setopt($ch, CURLOPT_POST, true);
+			if (is_file($file)) { /* file upload */		
+				curl_setopt($ch, CURLOPT_POSTFIELDS, array('file' => "@$file"));
+				$headers[]='Content-Length: ' .filesize($file)+strlen(http_build_query(array('file' => "$file")));
+			} else {
+				curl_setopt($ch, CURLOPT_POSTFIELDS, $args);
+				$args = (is_array($args)) ? http_build_query($args) : $args;
+				$headers[]='Content-Length: ' .strlen($args);
+			}
+			$headers[]=$dropoauthreq->to_header($url);
+			curl_setopt($ch, CURLOPT_URL, $url);
+		} else {
+			curl_setopt($ch, CURLOPT_URL, $dropoauthreq->to_url());
+		}
 		curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 		curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
 		curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
 		curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
 		curl_setopt($ch, CURLOPT_FRESH_CONNECT, true);
 		curl_setopt($ch, CURLOPT_AUTOREFERER , true);
-		
-		/* file upload */
-		if (is_file($file)){
-			curl_setopt($ch, CURLOPT_BINARYTRANSFER, true);
-			curl_setopt($ch, CURLOPT_POST, true);
-			curl_setopt($ch, CURLOPT_POSTFIELDS, array('file' => "@$file"));
-		}
-		
 		$content = curl_exec($ch);
 		$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 		$output = json_decode($content, true);

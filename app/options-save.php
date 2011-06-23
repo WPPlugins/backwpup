@@ -642,7 +642,7 @@ function backwpup_save_job() { //Save Job settings
 		$response = $dropbox->oAuthAuthorize($response['oauth_token'], get_admin_url().'admin.php?page=BackWPup&subpage=edit&jobid='.$jobid.'&dropboxauth=AccessToken&_wpnonce='.wp_create_nonce('edit-job'));
 	}
 	
-	if ($_POST['dropboxauth']==__('Delete!', 'backwpup')) {
+	if ($_POST['dropboxauthdel']==__('Delete!', 'backwpup')) {
 		$jobs[$jobid]['dropetoken']='';
 		$jobs[$jobid]['dropesecret']='';
 		$backwpup_message.=__('Dropbox authentication deleted!','backwpup').'<br />';

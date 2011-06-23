@@ -29,7 +29,7 @@ class backwpup_dojob {
 		@ini_get('safe_mode','Off'); //disable safe mode
 		@ini_set('ignore_user_abort','Off'); //Set PHP ini setting
 		ignore_user_abort(true);			//user can't abort script (close windows or so.)
-		@set_time_limit(0);					//set script run time limit to wen its done
+		@set_time_limit(300);					//set script run time limit to wen its done
 		$this->jobid=$jobid;			   //set job id
 		$this->cfg=get_option('backwpup'); //load config
 		$jobs=get_option('backwpup_jobs'); //load jobdata
@@ -71,7 +71,7 @@ class backwpup_dojob {
 			set_error_handler(array($this,'joberrorhandler'),E_ALL & ~E_NOTICE);
 		//find out if job already running and abort if
 		if ($jobs[$this->jobid]['starttime']>0 and !empty($jobs[$this->jobid]['logfile'])) {
-			if ($jobs[$this->jobid]['starttime']+600<current_time('timestamp')) { //Abort old jo if work longer as 10 min. because websever has 300 sec timeout
+			if ($jobs[$this->jobid]['starttime']+301<current_time('timestamp')) { //Abort old jo if work longer as 10 min. because websever has 300 sec timeout
 				trigger_error(__('Working Job will closed!!! And a new started!!!','backwpup'),E_USER_WARNING);
 				//old logfile end
 				$fd=fopen($jobs[$this->jobid]['logfile'],'a');
@@ -495,7 +495,7 @@ class backwpup_dojob {
 				foreach($tables as $table) {
 					trigger_error(__('Dump Database table: ','backwpup').' '.$table,E_USER_NOTICE);
 					$this->need_free_memory(($status[$table]['Data_length']+$status[$table]['Index_length'])*1.3); //get more memory if needed
-					fwrite($file, $this->dump_db_table($table,$status[$table],$file));
+					$this->dump_db_table($table,$status[$table],$file);
 				}
 				//for better import with mysql client
 				fwrite($file, "\n");
@@ -1329,7 +1329,7 @@ class backwpup_dojob {
 			if (!empty($user->nickname)) {
 				trigger_error(__('Authed to SugarSync with Nick ','backwpup').$user->nickname,E_USER_NOTICE);
 			}
-			$sugarsyncfreespase=$user->quota->limit-$user->quota->usage;
+			$sugarsyncfreespase=(float)$user->quota->limit-(float)$user->quota->usage;
 			if (filesize($this->backupdir.$this->backupfile)>$sugarsyncfreespase) {
 				trigger_error(__('No free space left on SugarSync!!!','backwpup'),E_USER_ERROR);
 				return;

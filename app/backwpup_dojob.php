@@ -1375,8 +1375,14 @@ class backwpup_dojob {
 
 	
 	public function job_end($logfile ='') {
+		global $wpdb;
 		if (empty($logfile)) 
 			$logfile=$this->logdir.$this->logfile;
+		
+		if(!mysql_ping($wpdb->dbh)) {
+			trigger_error(__('Database connection is gone create a new one.','backwpup'),E_USER_NOTICE);
+			$wpdb->db_connect();		
+		}
 		
 		if ($logfile==$this->logdir.$this->logfile) {
 			//delete old logs

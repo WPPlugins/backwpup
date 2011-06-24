@@ -4,7 +4,7 @@ Donate link: https://www.paypal.com/cgi-bin/webscr?cmd=_donations&business=danie
 Tags: backup, admin, file, Database, mysql, Cron, ftp, S3, export, xml, Rackspace, Cloud, Azure, DropBox, SugarSync
 Requires at least: 3.1.0
 Tested up to: 3.1.3
-Stable tag: 1.7.5
+Stable tag: 1.7.6
 
 Backup your WordPress Database and Files, and more!
 
@@ -102,6 +102,9 @@ Destinations are:
 1. Job Page
 
 == Changelog ==
+= 1.7.6 =
+* fix problem with a losing sql connection on job end
+
 = 1.7.5 =
 * fix problems in cron calculation
 

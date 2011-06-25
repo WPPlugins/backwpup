@@ -29,7 +29,7 @@ class backwpup_dojob {
 		@ini_get('safe_mode','Off'); //disable safe mode
 		@ini_set('ignore_user_abort','Off'); //Set PHP ini setting
 		ignore_user_abort(true);			//user can't abort script (close windows or so.)
-		@set_time_limit(300);					//set script run time limit to wen its done
+		@set_time_limit(300);				//set script run time limit to 300= Webserver timout
 		$this->jobid=$jobid;			   //set job id
 		$this->cfg=get_option('backwpup'); //load config
 		$jobs=get_option('backwpup_jobs'); //load jobdata
@@ -109,6 +109,7 @@ class backwpup_dojob {
 		$this->tempdir=trailingslashit($this->cfg['dirtemp']);
 		if (empty($this->tempdir) or $this->tempdir=='/')
 			$this->tempdir=backwpup_get_upload_dir();
+		trigger_error(__('Temp folder is:','backwpup').$this->tempdir,E_USER_NOTICE);
 		//only for jos that makes backups
 		if (in_array('FILE',$this->todo) or in_array('DB',$this->todo) or in_array('WPEXP',$this->todo)) {
 			//set Backup File format
@@ -124,6 +125,17 @@ class backwpup_dojob {
 			}
 			//set Backup file Name
 			$this->backupfile=$this->job['fileprefix'].date_i18n('Y-m-d_H-i-s').$this->backupfileformat;
+			//celanup brocken backupfiles
+			if ($dir = opendir($this->tempdir)) {
+				while (($file = readdir($dir)) !== false) {
+					if (is_readable($this->tempdir.$file) and is_file($this->tempdir.$file)) {
+						if ($file!='.' and $file!='..' and ((!empty($this->job['fileprefix']) and false !== strpos($file,$this->job['fileprefix']) or $file==DB_NAME.'.sql' )or false !== strpos($file,preg_replace( '/[^a-z0-9_\-]/', '', strtolower(get_bloginfo('name')) ).'.wordpress.'))) {
+							unlink($this->tempdir.$file);
+						}
+					}
+				}
+				closedir($dir);
+			}			
 		}
 		//check max script execution tme
 		if (ini_get('safe_mode') or strtolower(ini_get('safe_mode'))=='on' or ini_get('safe_mode')=='1')

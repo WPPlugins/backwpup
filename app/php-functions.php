@@ -275,25 +275,23 @@ function backwpup_intervals($schedules) {
 
 //cron work
 function backwpup_cron() {	
-	$jobs=(array)get_option('backwpup_jobs');
-	foreach ($jobs as $jobid => $jobvalue) {
-		if (!$jobvalue['activated'])
+	define('DONOTCACHEPAGE', true);
+	define('DONOTCACHEDB', true);
+	define('DONOTMINIFY', true);
+	define('DONOTCDN', true);
+	define('DONOTCACHCEOBJECT', true);
+	define("QUICK_CACHE_ALLOWED", false);
+	$_SERVER["QUICK_CACHE_ALLOWED"] = false;
+	if (function_exists('w3tc_pgcache_flush'))
+		w3tc_pgcache_flush();
+	echo "<!-- mfunc -->";
+	foreach ((array)get_option('backwpup_jobs') as $jobid => $jobvalue) {
+		if (!isset($jobvalue['activated']) or !$jobvalue['activated'])
 			continue;
-		if ($jobvalue['cronnextrun']<=current_time('timestamp')) {
-			define('DONOTCACHEPAGE', true);
-			define('DONOTCACHEDB', true);
-			define('DONOTMINIFY', true);
-			define('DONOTCDN', true);
-			define('DONOTCACHCEOBJECT', true);
-			//Quick Cache
-			define("QUICK_CACHE_ALLOWED", false);
-			echo "<!--dynamic-cached-content-->";
-			echo "<!--mfunc backwpup_dojob(".$jobid.") -->";
+		if ($jobvalue['cronnextrun']<=current_time('timestamp') and empty($jobvalue['logfile'])) 
 			backwpup_dojob($jobid);
-			echo "<!--/mfunc-->";
-			echo "<!--/dynamic-cached-content-->";
-		}
 	}
+	echo "<!--/mfunc-->";
 }
 
 //DoJob

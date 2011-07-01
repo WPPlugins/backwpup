@@ -101,6 +101,8 @@ class backwpup_dojob {
 		$jobs[$this->jobid]['lastbackupdownloadurl']='';
 		$jobs[$this->jobid]['lastlogfile']=$this->logdir.$this->logfile;
 		$jobs[$this->jobid]['cronnextrun']=backwpup_cron_next($jobs[$this->jobid]['cron']);  //set next run
+		if ($jobs[$this->jobid]['activated'])
+			trigger_error(__('Next scheduled run is on:','backwpup').' '.date('D, j M Y H:i',$jobs[$this->jobid]['cronnextrun']).'; '.$jobs[$this->jobid]['cron'],E_USER_NOTICE);
 		update_option('backwpup_jobs',$jobs); //Save job Settings
 		$this->job=backwpup_check_job_vars($jobs[$this->jobid],$this->jobid);//Set and check job settings
 		//set waht to do
@@ -189,7 +191,9 @@ class backwpup_dojob {
 			$massage=$timestamp."<span>[".$args[0]."] ".$args[1]."</span>";
 			break;
 		}
-
+		
+		@set_time_limit(300);//set script run time limit new to 300sec.
+		
 		if (!empty($massage)) {
 			//wirte log file
 			$fd=fopen($this->logdir.$this->logfile,'a');
@@ -1433,6 +1437,7 @@ class backwpup_dojob {
 		
 		$jobs=get_option('backwpup_jobs');
 		$jobs[$this->jobid]['lastrun']=$jobs[$this->jobid]['starttime'];
+		$jobs[$this->jobid]['cronnextrun']=backwpup_cron_next($jobs[$this->jobid]['cron']);  //set next run
 		$jobs[$this->jobid]['lastruntime']=current_time('timestamp')-$jobs[$this->jobid]['starttime'];
 		$jobs[$this->jobid]['logfile']='';
 		$jobs[$this->jobid]['lastlogfile']=$logfile;

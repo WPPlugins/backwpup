@@ -23,7 +23,7 @@
  * rapidly manipulating array data. Specifically, the `CFArray` object is intended for working with
  * <CFResponse> and <CFSimpleXML> objects that are returned by AWS services.
  *
- * @version 2010.12.06
+ * @version 2011.06.03
  * @license See the included NOTICE.md file for more information.
  * @copyright See the included NOTICE.md file for more information.
  * @link http://aws.amazon.com/php/ PHP Developer Center
@@ -42,6 +42,25 @@ class CFArray extends ArrayObject
 	public function __construct($input = array(), $flags = self::STD_PROP_LIST, $iterator_class = 'ArrayIterator')
 	{
 		return parent::__construct($input, $flags, $iterator_class);
+	}
+
+	/**
+	 * Alternate approach to constructing a new instance. Supports chaining.
+	 *
+	 * @param mixed $input (Optional) The input parameter accepts an array or an Object. The default value is an empty array.
+	 * @param integer $flags (Optional) Flags to control the behavior of the ArrayObject object. Defaults to <STD_PROP_LIST>.
+	 * @param string $iterator_class (Optional) Specify the class that will be used for iteration of the <php:ArrayObject> object. <php:ArrayIterator> is the default class used.
+	 * @return mixed Either an array of matches, or a single <CFSimpleXML> element.
+	 */
+	public static function init($input = array(), $flags = self::STD_PROP_LIST, $iterator_class = 'ArrayIterator')
+	{
+		if (version_compare(PHP_VERSION, '5.3.0', '<'))
+		{
+			throw new Exception('PHP 5.3 or newer is required to instantiate a new class with CLASS::init().');
+		}
+
+		$self = get_called_class();
+		return new $self($input, $flags, $iterator_class);
 	}
 
 	/**
@@ -124,6 +143,11 @@ class CFArray extends ArrayObject
 	/**
 	 * Iterates over a <CFArray> object, and executes a function for each matched element.
 	 *
+	 * The callback function takes three parameters: <ul>
+	 * 	<li><code>$item</code> - <code>mixed</code> - Optional - The individual node in the array.</li>
+	 * 	<li><code>$key</code> - <code>mixed</code> - Optional - The key for the array node.</li>
+	 * 	<li><code>$bind</code> - <code>mixed</code> - Optional - The variable that was passed into the $bind parameter.</li></ul>
+	 *
 	 * @param string|function $callback (Required) The callback function to execute. PHP 5.3 or newer can use an anonymous function.
 	 * @param mixed $bind (Optional) A variable from the calling scope to pass-by-reference into the local scope of the callback function.
 	 * @return CFArray The original <CFArray> object.
@@ -131,11 +155,10 @@ class CFArray extends ArrayObject
 	public function each($callback, &$bind = null)
 	{
 		$items = $this->getArrayCopy();
-		$max = count($items);
 
-		for ($i = 0; $i < $max; $i++)
+		foreach ($items as $key => &$item)
 		{
-			$callback($items[$i], $i, $bind);
+			$callback($item, $key, $bind);
 		}
 
 		return $this;
@@ -144,6 +167,11 @@ class CFArray extends ArrayObject
 	/**
 	 * Passes each element in the current <CFArray> object through a function, and produces a new <CFArray> object containing the return values.
 	 *
+	 * The callback function takes three parameters: <ul>
+	 * 	<li><code>$item</code> - <code>mixed</code> - Optional - The individual node in the array.</li>
+	 * 	<li><code>$key</code> - <code>mixed</code> - Optional - The key for the array node.</li>
+	 * 	<li><code>$bind</code> - <code>mixed</code> - Optional - The variable that was passed into the $bind parameter.</li></ul>
+	 *
 	 * @param string|function $callback (Required) The callback function to execute. PHP 5.3 or newer can use an anonymous function.
 	 * @param mixed $bind (Optional) A variable from the calling scope to pass-by-reference into the local scope of the callback function.
 	 * @return CFArray A new <CFArray> object containing the return values.
@@ -151,12 +179,11 @@ class CFArray extends ArrayObject
 	public function map($callback, &$bind = null)
 	{
 		$items = $this->getArrayCopy();
-		$max = count($items);
 		$collect = array();
 
-		for ($i = 0; $i < $max; $i++)
+		foreach ($items as $key => &$item)
 		{
-			$collect[] = $callback($items[$i], $i, $bind);
+			$collect[] = $callback($item, $key, $bind);
 		}
 
 		return new CFArray($collect);
@@ -165,6 +192,11 @@ class CFArray extends ArrayObject
 	/**
 	 * Filters the list of nodes by passing each value in the current <CFArray> object through a function. The node will be removed if the function returns `false`.
 	 *
+	 * The callback function takes three parameters: <ul>
+	 * 	<li><code>$item</code> - <code>mixed</code> - Optional - The individual node in the array.</li>
+	 * 	<li><code>$key</code> - <code>mixed</code> - Optional - The key for the array node.</li>
+	 * 	<li><code>$bind</code> - <code>mixed</code> - Optional - The variable that was passed into the $bind parameter.</li></ul>
+	 *
 	 * @param string|function $callback (Required) The callback function to execute. PHP 5.3 or newer can use an anonymous function.
 	 * @param mixed $bind (Optional) A variable from the calling scope to pass-by-reference into the local scope of the callback function.
 	 * @return CFArray A new <CFArray> object containing the return values.
@@ -172,14 +204,13 @@ class CFArray extends ArrayObject
 	public function filter($callback, &$bind = null)
 	{
 		$items = $this->getArrayCopy();
-		$max = count($items);
 		$collect = array();
 
-		for ($i = 0; $i < $max; $i++)
+		foreach ($items as $key => &$item)
 		{
-			if ($callback($items[$i], $i, $bind) !== false)
+			if ($callback($item, $key, $bind) !== false)
 			{
-				$collect[] = $items[$i];
+				$collect[] = $item;
 			}
 		}
 

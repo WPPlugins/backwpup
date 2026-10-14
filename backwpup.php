@@ -1,57 +1,131 @@
 <?php
-/*
-Plugin Name: BackWPup
-Plugin URI: http://danielhuesken.de/portfolio/backwpup/
-Description: Backup and more of your WordPress Blog Database and Files.
-Author: Daniel H&uuml;sken
-Version: 1.2.0
-Author URI: http://danielhuesken.de
-Text Domain: backwpup
-Domain Path: /lang/
-*/
+/**
+ * Plugin Name: BackWPup
+ * Plugin URI: https://backwpup.com/
+ * Description: WordPress Backup Plugin
+ * Author: BackWPup – WordPress Backup & Restore Plugin
+ * Author URI: https://backwpup.com
+ * Version: 5.7.8
+ * Requires at least: 5.3
+ * Requires PHP: 7.4
+ * Text Domain: backwpup
+ * Domain Path: /languages
+ * Network: true
+ * License: GPLv2+
+ */
 
-/*
-	Copyright 2009  Daniel H�sken  (email : daniel@huesken-net.de)
+use WPMedia\BackWPup\Dependencies\League\Container\Container;
+use WPMedia\BackWPup\Plugin\Plugin;
 
-    This program is free software; you can redistribute it and/or modify
-    it under the terms of the GNU General Public License as published by
-    the Free Software Foundation; either version 2 of the License, or
-    (at your option) any later version.
-
-    This program is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-    GNU General Public License for more details.
-
-    You should have received a copy of the GNU General Public License
-    along with this program; if not, write to the Free Software
-    Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
-*/
-
-// don't load directly
-if ( !defined('ABSPATH') )
-	die('-1');
-
-//Set plugin dirname
-define('BACKWPUP_PLUGIN_BASEDIR', dirname(plugin_basename(__FILE__)));
-//Set Plugin Version
-define('BACKWPUP_VERSION', '1.2.0');
-//load Text Domain
-load_plugin_textdomain('backwpup', false, BACKWPUP_PLUGIN_BASEDIR.'/lang');
-//Load functions file
-require_once(plugin_dir_path(__FILE__).'app/functions.php');
-//Plugin activate
-register_activation_hook(__FILE__, 'backwpup_plugin_activate');
-//Plugin deactivate
-register_deactivation_hook(__FILE__, 'backwpup_plugin_deactivate');
-//Plugin uninstall
-register_uninstall_hook(__FILE__, 'backwpup_plugin_uninstall');
-
-//Version check
-if (version_compare($wp_version, '2.8', '<') and version_compare(phpversion(), '5.0.0', '<')) { // Let only Activate on WordPress Version 2.8 or higher
-	add_action('admin_notices', create_function('', 'echo \'<div id="message" class="error fade"><p><strong>' . __('Sorry, BackWPup works only with WordPress 2.8 and PHP 5.0.0 or higher!!!','backwpup') . '</strong></p></div>\';'));
-} else {
-	//Plugin init
-	add_action('plugins_loaded', 'backwpup_init');
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
 }
-?>
+
+if ( defined( 'BACKWPUP_PLUGIN_LOADED' ) || class_exists( \BackWPup::class, false ) ) {
+	return;
+}
+
+define( 'BACKWPUP_PLUGIN_FILE', __FILE__ );
+define( 'BACKWPUP_PLUGIN_LOADED', true );
+
+// Include the Composer autoload file.
+if ( file_exists( __DIR__ . '/vendor/autoload.php' ) ) {
+	require_once __DIR__ . '/vendor/autoload.php';
+}
+
+
+/**
+ * Boot the MCP OAuth server once the MCP Adapter (standalone plugin or, on older
+ * installs, the now-removed bundled copy) and the Abilities API are available.
+ *
+ * Runs on `plugins_loaded` (not at file-include time) so it doesn't depend on
+ * plugin load order — e.g. BackWPup network-activated and the MCP Adapter
+ * plugin site-activated later in the same `plugins_loaded` pass. The default
+ * MCP server itself is booted by the MCP Adapter plugin on its own
+ * `plugins_loaded` hook; BackWPup only needs to boot the OAuth server here.
+ *
+ * Runs at priority 10, before `$backwpup_plugin->init()` at priority 11.
+ */
+add_action(
+	'plugins_loaded',
+	static function () {
+		$can_boot_mcp_adapter =
+			class_exists( 'WP\MCP\Core\McpAdapter' )
+			&& version_compare( $GLOBALS['wp_version'] ?? '0', '6.9', '>=' )
+			&& function_exists( 'wp_register_ability' )
+			&& function_exists( 'wp_get_ability' )
+			&& function_exists( 'wp_get_abilities' )
+			&& function_exists( 'wp_register_ability_category' );
+
+		if ( ! $can_boot_mcp_adapter ) {
+			return;
+		}
+
+		/**
+		 * Filter whether the BackWPup MCP server is enabled or not.
+		 *
+		 * When this resolves to false, the MCP OAuth server is not instantiated.
+		 *
+		 * @since 5.7.3
+		 *
+		 * @param bool $enabled Whether the MCP server is enabled or not. Default true.
+		 */
+		if ( ! wpm_apply_filters_typed( 'boolean', 'backwpup_mcp_server_enabled', true ) ) {
+			return;
+		}
+
+		if ( class_exists( \WPMedia\MCP\OAuth\Bootstrap::class ) ) {
+			try {
+				\WPMedia\MCP\OAuth\Bootstrap::instance();
+			} catch ( \Throwable $throwable ) {
+				// Never let a failure in the shared OAuth library take down the whole site —
+				// the default MCP server booted by the MCP Adapter plugin must keep working regardless.
+				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+					// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- WP_DEBUG-gated diagnostic only.
+					error_log( sprintf( 'BackWPup: MCP OAuth bootstrap failed: %s', $throwable->getMessage() ) );
+				}
+			}
+		}
+	},
+	10
+);
+
+require_once __DIR__ . '/inc/functions.php';
+require_once __DIR__ . '/src/compat.php';
+
+$restore_commons = untrailingslashit( BackWPup::get_plugin_data( 'plugindir' ) ) . '/src/Infrastructure/Restore/commons.php';
+
+if ( $restore_commons ) {
+	require_once $restore_commons;
+}
+
+require_once __DIR__ . '/inc/class-system-requirements.php';
+require_once __DIR__ . '/inc/class-system-tests.php';
+
+$system_requirements = new BackWPup_System_Requirements();
+$system_tests        = new BackWPup_System_Tests( $system_requirements );
+
+// Don't activate on anything less than PHP 7.4 or WordPress 4.9.
+if ( ! $system_tests->is_php_version_compatible() || ! $system_tests->is_wp_version_compatible() ) {
+	require_once ABSPATH . 'wp-admin/includes/plugin.php'; // @phpstan-ignore-line
+	deactivate_plugins( __FILE__ );
+
+	exit(
+		sprintf(
+			// translators: %1$s is the minimum PHP version, %2$s is the minimum WordPress version.
+			esc_html__(
+				'BackWPup requires PHP version %1$s with spl extension or greater and WordPress %2$s or greater.',
+				'backwpup'
+			),
+			esc_html( $system_requirements->php_minimum_version() ),
+			esc_html( $system_requirements->wp_minimum_version() )
+		)
+	);
+}
+
+// Deactivation hook.
+register_deactivation_hook( __FILE__, [ BackWPup_Install::class, 'deactivate' ] );
+
+$backwpup_plugin = new Plugin( new Container(), __FILE__ );
+
+add_action( 'plugins_loaded', [ $backwpup_plugin, 'init' ], 11 );

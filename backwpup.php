@@ -1,86 +1,131 @@
 <?php
-/*
-Plugin Name: BackWPup
-Plugin URI: http://danielhuesken.de/portfolio/backwpup/
-Description: Backup and more of your WordPress Blog Database and Files.
-Author: Daniel H&uuml;sken
-Version: 1.7.8
-Author URI: http://danielhuesken.de
-Text Domain: backwpup
-Domain Path: /lang/
-*/
+/**
+ * Plugin Name: BackWPup
+ * Plugin URI: https://backwpup.com/
+ * Description: WordPress Backup Plugin
+ * Author: BackWPup – WordPress Backup & Restore Plugin
+ * Author URI: https://backwpup.com
+ * Version: 5.7.9
+ * Requires at least: 5.3
+ * Requires PHP: 7.4
+ * Text Domain: backwpup
+ * Domain Path: /languages
+ * Network: true
+ * License: GPLv2+
+ */
 
-/*
-	Copyright 2010  Daniel H�sken  (email : daniel@huesken-net.de)
+use WPMedia\BackWPup\Dependencies\League\Container\Container;
+use WPMedia\BackWPup\Plugin\Plugin;
 
-    This program is free software; you can redistribute it and/or modify
-    it under the terms of the GNU General Public License, version 2, as 
-    published by the Free Software Foundation.
-
-    This program is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-    GNU General Public License for more details.
-
-    You should have received a copy of the GNU General Public License
-    along with this program; if not, write to the Free Software
-    Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
-*/
-
-// don't load directly
-if ( !defined('ABSPATH') )
-	die('-1');
-
-//Set plugin dirname
-define('BACKWPUP_PLUGIN_BASEDIR', dirname(plugin_basename(__FILE__)));
-//Set Plugin Version
-define('BACKWPUP_VERSION', '1.7.8');
-//Set User Capability
-define('BACKWPUP_USER_CAPABILITY', '10');
-//Set useable destinations
-if (!defined('BACKWPUP_DESTS'))
-	define('BACKWPUP_DESTS', 'S3,RSC,FTP,DROPBOX,MSAZURE,SUGARSYNC');
-//Set Dropbox Aplication Keys
-define('BACKWPUP_DROPBOX_APP_KEY', 'q2jbt0unkkc54u2');
-define('BACKWPUP_DROPBOX_APP_SECRET', 't5hlbxtz473hchy');
-//Set SugarSync Aplication Keys
-define('BACKWPUP_SUGARSYNC_ACCESSKEY', 'OTcwNjc5MTI5OTQxMzY1Njc5OA');
-define('BACKWPUP_SUGARSYNC_PRIVATEACCESSKEY', 'NzNmNDMwMDBiNTkwNDY0YzhjY2JiN2E5YWVkMjFmYmI');
-//load Text Domain
-load_plugin_textdomain('backwpup', false, BACKWPUP_PLUGIN_BASEDIR.'/lang');
-//Load functions file
-require_once(dirname(__FILE__).'/app/php-functions.php');
-//Plugin activate
-register_activation_hook(__FILE__, 'backwpup_plugin_activate');
-//Plugin deactivate
-register_deactivation_hook(__FILE__, 'backwpup_plugin_deactivate');
-//Admin message
-add_action('admin_notices', 'backwpup_admin_notice'); 
-if (backwpup_env_checks()) {
-	//include php5 functions
-	require_once(dirname(__FILE__).'/app/php5-functions.php');
-	//add Menu
-	add_action('admin_menu', 'backwpup_admin_menu');
-	//add cron intervals
-	add_filter('cron_schedules', 'backwpup_intervals');
-	//Actions for Cron job
-	add_action('backwpup_cron', 'backwpup_cron');
-	//add Dashboard widget
-	add_action('wp_dashboard_setup', 'backwpup_add_dashboard');
-	//Additional links on the plugin page
-	add_filter('plugin_action_links_'.BACKWPUP_PLUGIN_BASEDIR.'/backwpup.php', 'backwpup_plugin_options_link');
-	add_filter('plugin_row_meta', 'backwpup_plugin_links',10,2);
-	// add ajax function
-	add_action('wp_ajax_backwpup_get_aws_buckets', 'backwpup_get_aws_buckets');
-	add_action('wp_ajax_backwpup_get_rsc_container', 'backwpup_get_rsc_container');
-	add_action('wp_ajax_backwpup_get_msazure_container', 'backwpup_get_msazure_container');
-	add_action('wp_ajax_backwpup_get_sugarsync_root', 'backwpup_get_sugarsync_root');
-	//Disabele WP_Corn
-	$cfg=get_option('backwpup');
-	if ($cfg['disablewpcron'])
-		define('DISABLE_WP_CRON',true);
-	//test if cron active
-	if (!(wp_next_scheduled('backwpup_cron')))
-		wp_schedule_event(0, 'backwpup_int', 'backwpup_cron');
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
 }
-?>
+
+if ( defined( 'BACKWPUP_PLUGIN_LOADED' ) || class_exists( \BackWPup::class, false ) ) {
+	return;
+}
+
+define( 'BACKWPUP_PLUGIN_FILE', __FILE__ );
+define( 'BACKWPUP_PLUGIN_LOADED', true );
+
+// Include the Composer autoload file.
+if ( file_exists( __DIR__ . '/vendor/autoload.php' ) ) {
+	require_once __DIR__ . '/vendor/autoload.php';
+}
+
+
+/**
+ * Boot the MCP OAuth server once the MCP Adapter (standalone plugin or, on older
+ * installs, the now-removed bundled copy) and the Abilities API are available.
+ *
+ * Runs on `plugins_loaded` (not at file-include time) so it doesn't depend on
+ * plugin load order — e.g. BackWPup network-activated and the MCP Adapter
+ * plugin site-activated later in the same `plugins_loaded` pass. The default
+ * MCP server itself is booted by the MCP Adapter plugin on its own
+ * `plugins_loaded` hook; BackWPup only needs to boot the OAuth server here.
+ *
+ * Runs at priority 10, before `$backwpup_plugin->init()` at priority 11.
+ */
+add_action(
+	'plugins_loaded',
+	static function () {
+		$can_boot_mcp_adapter =
+			class_exists( 'WP\MCP\Core\McpAdapter' )
+			&& version_compare( $GLOBALS['wp_version'] ?? '0', '6.9', '>=' )
+			&& function_exists( 'wp_register_ability' )
+			&& function_exists( 'wp_get_ability' )
+			&& function_exists( 'wp_get_abilities' )
+			&& function_exists( 'wp_register_ability_category' );
+
+		if ( ! $can_boot_mcp_adapter ) {
+			return;
+		}
+
+		/**
+		 * Filter whether the BackWPup MCP server is enabled or not.
+		 *
+		 * When this resolves to false, the MCP OAuth server is not instantiated.
+		 *
+		 * @since 5.7.3
+		 *
+		 * @param bool $enabled Whether the MCP server is enabled or not. Default true.
+		 */
+		if ( ! wpm_apply_filters_typed( 'boolean', 'backwpup_mcp_server_enabled', true ) ) {
+			return;
+		}
+
+		if ( class_exists( \WPMedia\MCP\OAuth\Bootstrap::class ) ) {
+			try {
+				\WPMedia\MCP\OAuth\Bootstrap::instance();
+			} catch ( \Throwable $throwable ) {
+				// Never let a failure in the shared OAuth library take down the whole site —
+				// the default MCP server booted by the MCP Adapter plugin must keep working regardless.
+				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+					// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- WP_DEBUG-gated diagnostic only.
+					error_log( sprintf( 'BackWPup: MCP OAuth bootstrap failed: %s', $throwable->getMessage() ) );
+				}
+			}
+		}
+	},
+	10
+);
+
+require_once __DIR__ . '/inc/functions.php';
+require_once __DIR__ . '/src/compat.php';
+
+$restore_commons = untrailingslashit( BackWPup::get_plugin_data( 'plugindir' ) ) . '/src/Infrastructure/Restore/commons.php';
+
+if ( $restore_commons ) {
+	require_once $restore_commons;
+}
+
+require_once __DIR__ . '/inc/class-system-requirements.php';
+require_once __DIR__ . '/inc/class-system-tests.php';
+
+$system_requirements = new BackWPup_System_Requirements();
+$system_tests        = new BackWPup_System_Tests( $system_requirements );
+
+// Don't activate on anything less than PHP 7.4 or WordPress 4.9.
+if ( ! $system_tests->is_php_version_compatible() || ! $system_tests->is_wp_version_compatible() ) {
+	require_once ABSPATH . 'wp-admin/includes/plugin.php'; // @phpstan-ignore-line
+	deactivate_plugins( __FILE__ );
+
+	exit(
+		sprintf(
+			// translators: %1$s is the minimum PHP version, %2$s is the minimum WordPress version.
+			esc_html__(
+				'BackWPup requires PHP version %1$s with spl extension or greater and WordPress %2$s or greater.',
+				'backwpup'
+			),
+			esc_html( $system_requirements->php_minimum_version() ),
+			esc_html( $system_requirements->wp_minimum_version() )
+		)
+	);
+}
+
+// Deactivation hook.
+register_deactivation_hook( __FILE__, [ BackWPup_Install::class, 'deactivate' ] );
+
+$backwpup_plugin = new Plugin( new Container(), __FILE__ );
+
+add_action( 'plugins_loaded', [ $backwpup_plugin, 'init' ], 11 );
